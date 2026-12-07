@@ -701,8 +701,18 @@
                         <div class="flex flex-col sm:flex-row lg:flex-col gap-2.5 shrink-0">
                             <a href="https://github.com/blackrider232/qlvb/releases/latest/download/QLVB_Web_Agent.exe" class="px-5 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs sm:text-sm shadow-lg hover:shadow-xl transition flex items-center justify-center gap-2.5">
                                 <i class="fas fa-download text-base"></i>
-                                <span>TẢI XUỐNG QLVB_Web_Agent.exe (v2.3.0)</span>
+                                <span>TẢI WINDOWS (.EXE — v2.3.0)</span>
                             </a>
+                            <div class="grid grid-cols-2 gap-2">
+                                <a href="https://github.com/blackrider232/qlvb/releases/latest/download/QLVB_Web_Agent_macOS_arm64.dmg" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 dark:bg-slate-700 dark:hover:bg-slate-600 text-white font-bold text-[11px] shadow transition flex items-center justify-center gap-1.5 text-center">
+                                    <i class="fab fa-apple text-sm"></i>
+                                    <span>macOS M1–M4 (.DMG)</span>
+                                </a>
+                                <a href="https://github.com/blackrider232/qlvb/releases/latest/download/QLVB_Web_Agent_macOS_x86_64.dmg" class="px-3 py-2 rounded-xl bg-slate-700 hover:bg-slate-800 dark:bg-slate-600 dark:hover:bg-slate-500 text-white font-bold text-[11px] shadow transition flex items-center justify-center gap-1.5 text-center">
+                                    <i class="fab fa-apple text-sm"></i>
+                                    <span>macOS Intel (.DMG)</span>
+                                </a>
+                            </div>
                             <div class="flex items-center gap-2">
                                 <a href="https://raw.githubusercontent.com/blackrider232/qlvb/main/danh_sach_du_an_mau.xlsx" download="danh_sach_du_an_mau.xlsx" class="flex-1 px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 text-xs font-semibold text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-600 transition text-center">
                                     📊 Tải file Excel mẫu
@@ -734,6 +744,7 @@
                             <li><b>Bước 2 chọn thư mục &amp; đối chiếu chéo:</b> Cho phép chọn thư mục lưu ngay tại Bước 2, quét cả <code>index.db</code> lẫn tệp/thư mục thực tế để báo rõ danh sách văn bản <b>đã có (không tải lại)</b> và văn bản <b>mới chưa có</b>.</li>
                             <li><b>Đồng bộ khử trùng thông minh ở Bước 3:</b> Tự bỏ qua văn bản đã có trong thư mục (kể cả khi thư mục chưa có <code>index.db</code>) và tự động tải lại nếu tệp cũ trên ổ đĩa đã bị xóa.</li>
                             <li>Kế thừa toàn bộ cải tiến bản <code>v2.2.0</code>: lưu tạm ở <code>%TEMP%</code> tránh lỗi <code>MAX_PATH</code> trên Google Drive và chờ tải trọn bộ nhiều tệp nặng.</li>
+                            <li><b>Hỗ trợ đầy đủ macOS (.dmg):</b> Cài trực tiếp bản Web Agent hoặc tải bản <b>Desktop độc lập cho macOS</b> (<a href="https://github.com/blackrider232/qlvb/releases/latest/download/QLVB_HaNoi_macOS_arm64.dmg" class="underline font-semibold text-blue-700 dark:text-blue-300">Apple Silicon M1–M4</a> · <a href="https://github.com/blackrider232/qlvb/releases/latest/download/QLVB_HaNoi_macOS_x86_64.dmg" class="underline font-semibold text-blue-700 dark:text-blue-300">Intel</a>).</li>
                         </ul>
                     </div>
                 </div>
@@ -776,6 +787,7 @@
                                     <li><b>Cách 1:</b> Bấm <b>More info</b> &rarr; chọn <b>Run anyway</b>.</li>
                                     <li><b>Cách 2:</b> Chuột phải vào <code>QLVB_Web_Agent.exe</code> &rarr; <b>Properties</b> &rarr; tích chọn <b>Unblock</b> &rarr; <b>OK</b>.</li>
                                 </ul>
+                                <div class="pt-1 border-t border-amber-200/70 dark:border-amber-800/60">🍎 <b>Lưu ý trên macOS (Gatekeeper):</b> Mở <code>.dmg</code>, kéo <code>QLVB_Web_Agent.app</code> vào <b>Applications</b>. Nếu bị chặn lần đầu, vào <b>System Settings &rarr; Privacy &amp; Security &rarr; Open Anyway</b> hoặc chạy Terminal: <code>xattr -cr "/Applications/QLVB_Web_Agent.app"</code>.</div>
                             </div>
                         </div>
 
@@ -933,23 +945,35 @@
                 </button>
             </div>
             <div class="p-5 space-y-4 text-xs sm:text-sm">
-                <div class="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 flex flex-col sm:flex-row items-center justify-between gap-3">
-                    <div>
-                        <div class="font-extrabold text-emerald-900 dark:text-emerald-300 text-sm">Công cụ QLVB Local Agent v2.3.0 (Windows)</div>
-                        <div class="text-xs text-emerald-700 dark:text-emerald-400 mt-0.5">Bản chạy độc lập <code>.exe</code> — Không cần cài đặt Python</div>
+                <div class="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 space-y-3">
+                    <div class="flex flex-col sm:flex-row items-center justify-between gap-3">
+                        <div>
+                            <div class="font-extrabold text-emerald-900 dark:text-emerald-300 text-sm">Công cụ QLVB Local Agent v2.3.0 (Windows &amp; macOS)</div>
+                            <div class="text-xs text-emerald-700 dark:text-emerald-400 mt-0.5">Bản chạy độc lập <code>.exe</code> / <code>.dmg</code> — Không cần cài đặt Python</div>
+                        </div>
+                        <a href="https://github.com/blackrider232/qlvb/releases/latest/download/QLVB_Web_Agent.exe" class="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs shadow-md transition flex items-center justify-center gap-2 shrink-0">
+                            <i class="fas fa-download"></i>
+                            <span>Tải Windows (.exe)</span>
+                        </a>
                     </div>
-                    <a href="https://github.com/blackrider232/qlvb/releases/latest/download/QLVB_Web_Agent.exe" class="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs shadow-md transition flex items-center justify-center gap-2 shrink-0">
-                        <i class="fas fa-download"></i>
-                        <span>Tải QLVB_Web_Agent.exe</span>
-                    </a>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2 border-t border-emerald-200/80 dark:border-emerald-800/70">
+                        <a href="https://github.com/blackrider232/qlvb/releases/latest/download/QLVB_Web_Agent_macOS_arm64.dmg" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-900 text-white font-bold text-xs shadow-sm transition flex items-center justify-center gap-2">
+                            <i class="fab fa-apple"></i>
+                            <span>macOS Apple Silicon M1–M4 (.dmg)</span>
+                        </a>
+                        <a href="https://github.com/blackrider232/qlvb/releases/latest/download/QLVB_Web_Agent_macOS_x86_64.dmg" class="px-3 py-2 rounded-lg bg-slate-700 hover:bg-slate-800 text-white font-bold text-xs shadow-sm transition flex items-center justify-center gap-2">
+                            <i class="fab fa-apple"></i>
+                            <span>macOS Intel (.dmg)</span>
+                        </a>
+                    </div>
                 </div>
 
                 <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 space-y-2 leading-relaxed">
                     <p class="font-bold text-blue-900 dark:text-blue-300">Hướng dẫn 3 bước kết nối máy tính lưu văn bản:</p>
                     <ol class="list-decimal pl-5 space-y-1.5 text-xs text-slate-600 dark:text-slate-300">
-                        <li>Nhấn nút <b>Tải QLVB_Web_Agent.exe</b> ở trên về máy tính bạn muốn dùng để lưu hồ sơ văn bản.</li>
-                        <li>Nháy đúp chuột mở file <b><code>QLVB_Web_Agent.exe</code></b> vừa tải về. <i>(Nếu Windows hiện bảng SmartScreen, chọn <b>More info</b> &rarr; <b>Run anyway</b>; hoặc chuột phải file &rarr; <b>Properties</b> &rarr; tích <b>Unblock</b> &rarr; <b>OK</b>.)</i></li>
-                        <li>Agent sẽ <b class="text-emerald-600">tự động chạy ngầm dưới thanh công cụ (khay hệ thống)</b> và kết nối ngay lập tức với trang web này! Khi cần mở bảng điều khiển, chỉ cần click vào icon Agent dưới thanh công cụ.</li>
+                        <li>Nhấn nút tải <b>Windows (.exe)</b> hoặc <b>macOS (.dmg)</b> ở trên về máy tính bạn muốn dùng để lưu hồ sơ văn bản.</li>
+                        <li>Mở <b><code>QLVB_Web_Agent.exe</code></b> (Windows: chọn <i>More info &rarr; Run anyway</i> nếu hiện SmartScreen) hoặc mở <code>.dmg</code> kéo vào <b>Applications</b> trên macOS (nếu Gatekeeper chặn, vào <i>Privacy &amp; Security &rarr; Open Anyway</i> hoặc chạy <code>xattr -cr "/Applications/QLVB_Web_Agent.app"</code>).</li>
+                        <li>Agent sẽ <b class="text-emerald-600">tự động chạy ngầm</b> và kết nối ngay lập tức với trang web này! Khi cần mở bảng điều khiển, bấm vào icon Agent dưới khay hệ thống (Windows) hoặc Dock (macOS).</li>
                     </ol>
                 </div>
 
