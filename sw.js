@@ -1,4 +1,4 @@
-const CACHE_NAME = 'qlvb-sce-web-v2.2';
+const CACHE_NAME = 'qlvb-sce-web-v2.3';
 const ASSETS = [
   './',
   './index.html',
