@@ -287,6 +287,22 @@ class FolderInventory:
             self.db_numbers[so_key] = (abs_saved, short_date)
 
 
+def make_document_selection_key(
+    docid: str = "",
+    so_ky_hieu: str = "",
+    ngay: str = "",
+    trich_yeu: str = ""
+) -> str:
+    """Tạo khóa định danh ổn định để đồng bộ lựa chọn văn bản giữa Bước 2 và Bước 3."""
+    clean_docid = str(docid or "").strip()
+    if clean_docid:
+        return f"id:{clean_docid}"
+    so_kh = str(so_ky_hieu or "").strip()
+    ngay_str = str(ngay or "").strip()
+    trich = str(trich_yeu or "").strip()
+    return f"meta:{normalize_doc_number_key(so_kh)}|{extract_short_date_token(ngay_str)}|{trich[:60].lower().strip()}"
+
+
 def cross_check_documents(
     rows: List[Dict[str, Any]],
     out_dir: str,
@@ -310,8 +326,11 @@ def cross_check_documents(
         loai_vb = str(row.get("loai_van_ban") or "").strip()
         docid = str(row.get("direct_docid") or "").strip()
 
-        dedup_key = f"id:{docid}" if docid else (
-            f"meta:{normalize_doc_number_key(so_kh)}|{extract_short_date_token(ngay)}|{trich_yeu[:60].lower()}"
+        dedup_key = make_document_selection_key(
+            docid=docid,
+            so_ky_hieu=so_kh,
+            ngay=ngay,
+            trich_yeu=trich_yeu
         )
         if dedup_key in seen_keys:
             continue
@@ -322,6 +341,7 @@ def cross_check_documents(
         is_draft = not (has_number and has_date)
 
         base_item: Dict[str, Any] = {
+            "selection_key": dedup_key,
             "docid": docid,
             "so_ky_hieu": so_kh,
             "ngay": ngay,

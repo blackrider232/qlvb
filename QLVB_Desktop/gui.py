@@ -31,7 +31,7 @@ from core.browser import BrowserController
 from core.search import SearchEngine, resolve_agency_for_search, normalize_date_input
 from core.orchestrator import QLVBOrchestrator, cleanup_stale_temp_files
 from core.report import generate_excel_report
-from core.crosscheck import cross_check_documents
+from core.crosscheck import cross_check_documents, make_document_selection_key
 from core.platform_utils import (
     open_path_in_os,
     get_app_data_dir,
@@ -496,14 +496,54 @@ class CrossCheckResultDialog(tk.Toplevel):
         self._normal_geometry = None
         self._header_wrap_labels = []
         self._trees = []
+        self._tree_meta = {}
+        self._iid_to_key = {}
+        self._key_rows = {}
+        self._item_checked = {}
+        self._new_keys = []
+        self._existing_keys = []
         self._sort_states = {}
         self._notebook = None
+        self._tab_new = None
+        self._tab_existing = None
+        self._init_selection_state()
 
         self._build_ui()
-        self.bind("<Escape>", lambda e: self.destroy())
+        self.bind("<Escape>", lambda e: self._close_dialog())
+        self.protocol("WM_DELETE_WINDOW", self._close_dialog)
         self.bind("<Configure>", self._on_dialog_configure)
         self.lift()
         self.focus_set()
+
+    def _ensure_item_selection_key(self, item: dict) -> str:
+        key = str(item.get("selection_key") or "").strip()
+        if not key:
+            key = make_document_selection_key(
+                docid=item.get("docid", ""),
+                so_ky_hieu=item.get("so_ky_hieu", ""),
+                ngay=item.get("ngay", ""),
+                trich_yeu=item.get("trich_yeu", ""),
+            )
+            item["selection_key"] = key
+        return key
+
+    def _init_selection_state(self):
+        saved_plan = self.report.get("selection_plan") if isinstance(self.report, dict) else None
+        saved_excluded = set(saved_plan.get("excluded_keys") or []) if isinstance(saved_plan, dict) else set()
+        saved_forced = set(saved_plan.get("force_keys") or []) if isinstance(saved_plan, dict) else set()
+
+        for it in self.report.get("new", []) or []:
+            k = self._ensure_item_selection_key(it)
+            if k not in self._new_keys:
+                self._new_keys.append(k)
+            self._item_checked[k] = (k not in saved_excluded)
+
+        for it in self.report.get("existing", []) or []:
+            k = self._ensure_item_selection_key(it)
+            if k not in self._existing_keys:
+                self._existing_keys.append(k)
+            if k not in self._item_checked:
+                self._item_checked[k] = (k in saved_forced)
 
     def _toggle_maximize(self):
         """Phóng to toàn màn hình hoặc khôi phục kích thước ban đầu."""
@@ -662,7 +702,7 @@ class CrossCheckResultDialog(tk.Toplevel):
         preview_bar.pack(side="bottom", fill="x")
         self.lbl_row_preview = tk.Label(
             preview_bar,
-            text="💡 Mẹo: Kéo đường ngăn ở tiêu đề cột để chỉnh độ rộng • Bấm tiêu đề cột để sắp xếp • Chọn 1 dòng để xem trọn trích yếu.",
+            text="💡 Mẹo: Tích cột 'Chọn' (hoặc Space / nhấp đúp) để chọn tải hay bỏ qua • Kéo tiêu đề cột để chỉnh độ rộng • Chọn dòng để xem trọn trích yếu.",
             font=(UI_FONT, 8),
             bg="#F8FAFC",
             fg="#334155",
@@ -686,41 +726,69 @@ class CrossCheckResultDialog(tk.Toplevel):
             command=self._auto_fit_active_tree
         ).pack(side="left", padx=(8, 0))
 
-        if new_cnt > 0:
-            self.btn_start_step3 = ttk.Button(
-                self.footer,
-                text=f"🚀 Đóng & Tải {new_cnt} văn bản mới (Bước 3)",
-                style="Success.TButton",
-                command=self._start_download
-            )
-            self.btn_start_step3.pack(side="right")
+        self.btn_start_step3 = ttk.Button(
+            self.footer,
+            text="",
+            style="Success.TButton",
+            command=self._start_download
+        )
+        self.btn_start_step3.pack(side="right")
 
-            self.btn_close_step3 = ttk.Button(
-                self.footer,
-                text="✔ Đóng bảng để vào Bước 3",
-                style="Primary.TButton",
-                command=self.destroy
-            )
-            self.btn_close_step3.pack(side="right", padx=(0, 8))
-        else:
-            self.btn_close_step3 = ttk.Button(
-                self.footer,
-                text="✔ Đóng bảng (Quay lại màn hình chính)",
-                style="Primary.TButton",
-                command=self.destroy
-            )
-            self.btn_close_step3.pack(side="right")
+        self.btn_close_step3 = ttk.Button(
+            self.footer,
+            text="",
+            style="Primary.TButton",
+            command=self._close_dialog
+        )
+        self.btn_close_step3.pack(side="right", padx=(0, 8))
 
         nb_wrap = tk.Frame(self, bg="#F1F5F9", padx=14)
         nb_wrap.pack(fill="both", expand=True, pady=(0, 6))
+
+        sel_bar = tk.Frame(nb_wrap, bg="#EFF6FF", highlightbackground="#BFDBFE", highlightthickness=1, padx=10, pady=6)
+        sel_bar.pack(side="top", fill="x", pady=(0, 6))
+
+        ttk.Button(
+            sel_bar,
+            text="☑ Chọn tất cả",
+            style="Secondary.TButton",
+            command=lambda: self._set_active_tab_selection(True)
+        ).pack(side="left")
+
+        ttk.Button(
+            sel_bar,
+            text="☐ Bỏ chọn tất cả",
+            style="Secondary.TButton",
+            command=lambda: self._set_active_tab_selection(False)
+        ).pack(side="left", padx=(6, 0))
+
+        ttk.Button(
+            sel_bar,
+            text="⇄ Đảo chọn",
+            style="Secondary.TButton",
+            command=self._invert_active_tab_selection
+        ).pack(side="left", padx=(6, 0))
+
+        self.lbl_selection_summary = tk.Label(
+            sel_bar,
+            text="",
+            font=(UI_FONT, 9, "bold"),
+            fg="#1E3A8A",
+            bg="#EFF6FF",
+            anchor="e"
+        )
+        self.lbl_selection_summary.pack(side="right", fill="x", expand=True, padx=(10, 0))
+
         nb = ttk.Notebook(nb_wrap)
         nb.pack(fill="both", expand=True)
         self._notebook = nb
 
         tab_new = tk.Frame(nb, bg="#FFFFFF")
         tab_existing = tk.Frame(nb, bg="#FFFFFF")
+        self._tab_new = tab_new
+        self._tab_existing = tab_existing
         nb.add(tab_new, text=f"🆕 Văn bản mới chưa có ({new_cnt})")
-        nb.add(tab_existing, text=f"✅ Đã có - không tải lại ({existing_cnt})")
+        nb.add(tab_existing, text=f"✅ Đã có - chọn để tải lại ({existing_cnt})")
 
         self._trees.append(self._build_tree(tab_new, self.report.get("new", []), is_existing=False))
         self._trees.append(self._build_tree(tab_existing, self.report.get("existing", []), is_existing=True))
@@ -728,8 +796,10 @@ class CrossCheckResultDialog(tk.Toplevel):
         if new_cnt == 0 and existing_cnt > 0:
             nb.select(tab_existing)
 
+        self._refresh_selection_ui()
+
     def _build_tree(self, parent_frame, items: list, is_existing: bool):
-        cols = ("stt", "so", "ngay", "co_quan", "trich_yeu", "matched") if is_existing else ("stt", "so", "ngay", "co_quan", "trich_yeu")
+        cols = ("chon", "stt", "so", "ngay", "co_quan", "trich_yeu", "matched") if is_existing else ("chon", "stt", "so", "ngay", "co_quan", "trich_yeu")
         parent_frame.rowconfigure(0, weight=1)
         parent_frame.columnconfigure(0, weight=1)
 
@@ -739,21 +809,31 @@ class CrossCheckResultDialog(tk.Toplevel):
         tree.configure(yscrollcommand=vsb.set, xscrollcommand=hsb.set)
 
         col_specs = [
+            ("chon", "Chọn", 54, 48, "center", False),
             ("stt", "#", 48, 40, "center", False),
             ("so", "Số ký hiệu", 145, 90, "w", True),
             ("ngay", "Ngày VB", 95, 80, "center", True),
             ("co_quan", "Cơ quan", 170, 100, "w", True),
-            ("trich_yeu", "Trích yếu nội dung", 420 if is_existing else 580, 220, "w", True),
+            ("trich_yeu", "Trích yếu nội dung", 400 if is_existing else 550, 220, "w", True),
         ]
         if is_existing:
             col_specs.append(("matched", "Đã khớp trong thư mục", 240, 140, "w", True))
 
         for col_id, title_txt, w, min_w, anchor, can_stretch in col_specs:
-            tree.heading(col_id, text=title_txt, command=lambda c=col_id, t=tree: self._sort_tree_column(t, c))
+            if col_id == "chon":
+                tree.heading(col_id, text=title_txt, command=lambda t=tree: self._toggle_all_in_tree(t))
+            else:
+                tree.heading(col_id, text=title_txt, command=lambda c=col_id, t=tree: self._sort_tree_column(t, c))
             tree.column(col_id, width=w, minwidth=min_w, anchor=anchor, stretch=can_stretch)
 
+        tree.tag_configure("checked", foreground="#0F172A")
+        tree.tag_configure("unchecked", foreground="#94A3B8")
+
         for idx, it in enumerate(items, start=1):
+            key = self._ensure_item_selection_key(it)
+            checked = bool(self._item_checked.get(key, not is_existing))
             vals = [
+                "☑" if checked else "☐",
                 idx,
                 it.get("so_ky_hieu") or "(Chưa rõ)",
                 it.get("ngay") or "",
@@ -764,29 +844,197 @@ class CrossCheckResultDialog(tk.Toplevel):
                 src = it.get("source", "")
                 m_name = it.get("matched_name", "")
                 vals.append(f"[{src}] {m_name}".strip())
-            tree.insert("", "end", values=vals)
+            iid = tree.insert("", "end", values=vals, tags=("checked" if checked else "unchecked",))
+            self._iid_to_key[(id(tree), iid)] = key
+            self._key_rows.setdefault(key, []).append((tree, iid))
+
+        self._tree_meta[id(tree)] = {"is_existing": is_existing, "tab": parent_frame}
 
         tree.bind("<<TreeviewSelect>>", lambda _e, t=tree, ex=is_existing: self._on_row_select(t, ex))
+        tree.bind("<Button-1>", lambda e, t=tree: self._on_tree_click(e, t))
+        tree.bind("<Double-1>", lambda e, t=tree: self._on_tree_double_click(e, t))
+        tree.bind("<space>", lambda _e, t=tree: self._toggle_selected_rows(t))
 
         tree.grid(row=0, column=0, sticky="nsew")
         vsb.grid(row=0, column=1, sticky="ns")
         hsb.grid(row=1, column=0, sticky="ew")
         return tree
 
+    def _get_active_tree(self):
+        if not self._trees:
+            return None
+        if self._notebook:
+            try:
+                idx = self._notebook.index(self._notebook.select())
+                return self._trees[idx]
+            except Exception:
+                pass
+        return self._trees[0]
+
+    def _toggle_key(self, key: str):
+        if not key:
+            return
+        self._item_checked[key] = not bool(self._item_checked.get(key, False))
+        self._refresh_selection_ui()
+
+    def _on_tree_click(self, event, tree):
+        region = tree.identify_region(event.x, event.y)
+        col = tree.identify_column(event.x)
+        iid = tree.identify_row(event.y)
+        if region in ("cell", "tree") and col == "#1" and iid:
+            key = self._iid_to_key.get((id(tree), iid))
+            if key:
+                try:
+                    tree.selection_set(iid)
+                    is_existing = self._tree_meta.get(id(tree), {}).get("is_existing", False)
+                    self._on_row_select(tree, is_existing)
+                except Exception:
+                    pass
+                self._toggle_key(key)
+                return "break"
+
+    def _on_tree_double_click(self, event, tree):
+        region = tree.identify_region(event.x, event.y)
+        col = tree.identify_column(event.x)
+        iid = tree.identify_row(event.y)
+        if region in ("cell", "tree") and col != "#1" and iid:
+            key = self._iid_to_key.get((id(tree), iid))
+            if key:
+                self._toggle_key(key)
+                return "break"
+
+    def _toggle_selected_rows(self, tree):
+        sel = tree.selection()
+        if not sel:
+            return
+        toggled = False
+        for iid in sel:
+            key = self._iid_to_key.get((id(tree), iid))
+            if key:
+                self._item_checked[key] = not bool(self._item_checked.get(key, False))
+                toggled = True
+        if toggled:
+            self._refresh_selection_ui()
+        return "break"
+
+    def _set_tree_selection(self, tree, checked: bool):
+        if not tree:
+            return
+        for iid in tree.get_children(""):
+            key = self._iid_to_key.get((id(tree), iid))
+            if key:
+                self._item_checked[key] = bool(checked)
+        self._refresh_selection_ui()
+
+    def _toggle_all_in_tree(self, tree):
+        if not tree:
+            return
+        children = tree.get_children("")
+        if not children:
+            return
+        keys = [self._iid_to_key.get((id(tree), iid)) for iid in children]
+        keys = [k for k in keys if k]
+        if not keys:
+            return
+        all_checked = all(self._item_checked.get(k, False) for k in keys)
+        self._set_tree_selection(tree, not all_checked)
+
+    def _set_active_tab_selection(self, checked: bool):
+        self._set_tree_selection(self._get_active_tree(), checked)
+
+    def _invert_active_tab_selection(self):
+        tree = self._get_active_tree()
+        if not tree:
+            return
+        for iid in tree.get_children(""):
+            key = self._iid_to_key.get((id(tree), iid))
+            if key:
+                self._item_checked[key] = not bool(self._item_checked.get(key, False))
+        self._refresh_selection_ui()
+
+    def get_selection_plan(self) -> dict:
+        selected_new_keys = [k for k in self._new_keys if self._item_checked.get(k, True)]
+        excluded_keys = [k for k in self._new_keys if not self._item_checked.get(k, True)]
+        force_keys = [k for k in self._existing_keys if self._item_checked.get(k, False)]
+        selected_new_cnt = len(selected_new_keys)
+        selected_existing_cnt = len(force_keys)
+        return {
+            "selected_new_keys": selected_new_keys,
+            "excluded_keys": excluded_keys,
+            "force_keys": force_keys,
+            "selected_new_count": selected_new_cnt,
+            "skipped_new_count": len(excluded_keys),
+            "selected_existing_count": selected_existing_cnt,
+            "selected_total": selected_new_cnt + selected_existing_cnt,
+            "total_new": len(self._new_keys),
+            "total_existing": len(self._existing_keys),
+        }
+
+    def _refresh_selection_ui(self):
+        for key, rows in self._key_rows.items():
+            checked = bool(self._item_checked.get(key, False))
+            mark = "☑" if checked else "☐"
+            tag = ("checked",) if checked else ("unchecked",)
+            for tree, iid in rows:
+                try:
+                    tree.set(iid, "chon", mark)
+                    tree.item(iid, tags=tag)
+                except Exception:
+                    pass
+
+        plan = self.get_selection_plan()
+        sel_new = plan["selected_new_count"]
+        tot_new = plan["total_new"]
+        sel_ex = plan["selected_existing_count"]
+        tot_ex = plan["total_existing"]
+        skipped_new = plan["skipped_new_count"]
+        selected_total = plan["selected_total"]
+
+        if self._notebook:
+            try:
+                if self._tab_new is not None:
+                    self._notebook.tab(self._tab_new, text=f"🆕 Văn bản mới chưa có ({sel_new}/{tot_new})")
+                if self._tab_existing is not None:
+                    self._notebook.tab(self._tab_existing, text=f"✅ Đã có - chọn để tải lại ({sel_ex}/{tot_ex})")
+            except Exception:
+                pass
+
+        if hasattr(self, "lbl_selection_summary"):
+            self.lbl_selection_summary.config(
+                text=f"Đã chọn tải: {selected_total} VB ({sel_new}/{tot_new} mới, {sel_ex}/{tot_ex} tải lại) | Bỏ qua: {skipped_new} mới"
+            )
+
+        if hasattr(self, "btn_start_step3"):
+            if selected_total > 0:
+                self.btn_start_step3.config(
+                    state="normal",
+                    text=f"🚀 Đóng & Tải {selected_total} văn bản đã chọn (Bước 3)"
+                )
+            else:
+                self.btn_start_step3.config(
+                    state="disabled",
+                    text="🚀 Chọn ít nhất 1 văn bản để tải (Bước 3)"
+                )
+
+        if hasattr(self, "btn_close_step3"):
+            self.btn_close_step3.config(
+                text="✔ Đóng bảng để vào Bước 3" if selected_total > 0 else "✔ Đóng bảng (Quay lại màn hình chính)"
+            )
+
     def _on_row_select(self, tree, is_existing: bool):
         sel = tree.selection()
         if not sel:
             return
-        vals = tree.item(sel[0], "values")
-        if not vals:
-            return
-        so = vals[1] if len(vals) > 1 else ""
-        ngay = vals[2] if len(vals) > 2 else ""
-        cq = vals[3] if len(vals) > 3 else ""
-        ty = vals[4] if len(vals) > 4 else ""
+        iid = sel[0]
+        so = tree.set(iid, "so")
+        ngay = tree.set(iid, "ngay")
+        cq = tree.set(iid, "co_quan")
+        ty = tree.set(iid, "trich_yeu")
         text = f"📄 {so} | {ngay} | {cq} — {ty}"
-        if is_existing and len(vals) > 5 and vals[5]:
-            text += f"  (Khớp: {vals[5]})"
+        if is_existing:
+            matched = tree.set(iid, "matched")
+            if matched:
+                text += f"  (Khớp: {matched})"
         self.lbl_row_preview.config(text=text)
 
     def _sort_tree_column(self, tree, col: str):
@@ -837,6 +1085,7 @@ class CrossCheckResultDialog(tk.Toplevel):
             measure = lambda s: len(str(s)) * 7
 
         bounds = {
+            "chon": (48, 60),
             "stt": (42, 65),
             "so": (110, 260),
             "ngay": (85, 130),
@@ -863,11 +1112,27 @@ class CrossCheckResultDialog(tk.Toplevel):
             final_w = max(min_w, min(max_w, int(best_w)))
             tree.column(col, width=final_w)
 
+    def _persist_selection(self):
+        plan = self.get_selection_plan()
+        if isinstance(self.report, dict):
+            self.report["selection_plan"] = plan
+        if hasattr(self.parent, "apply_cross_check_selection"):
+            try:
+                self.parent.apply_cross_check_selection(plan)
+            except Exception:
+                pass
+        return plan
+
+    def _close_dialog(self):
+        self._persist_selection()
+        self.destroy()
+
     def _recheck_other_folder(self):
         self.destroy()
         self.parent.after(50, self.parent.on_s_check_count)
 
     def _start_download(self):
+        self._persist_selection()
         self.destroy()
         self.parent.after(50, self.parent.on_s_start_download)
 
@@ -1025,6 +1290,7 @@ class QLVBApp(tk.Tk):
         self._last_checked_criteria = None
         self._last_checked_out_dir = ""
         self._last_checked_report = None
+        self._last_selection_plan = None
         self._single_check_seq = 0
 
         # Hệ thống lưu trữ Log & Dialog
@@ -1726,18 +1992,55 @@ class QLVBApp(tk.Tk):
                 total_rep = extra_info.get("total_reported", 0)
                 existing_cnt = extra_info.get("existing_count", 0)
                 new_cnt = extra_info.get("new_count", 0)
+                plan = extra_info.get("selection_plan") or {}
+                has_plan = bool(plan)
+                sel_new = plan.get("selected_new_count", new_cnt)
+                skipped_new = plan.get("skipped_new_count", 0)
+                sel_ex = plan.get("selected_existing_count", 0)
+                sel_total = plan.get("selected_total", new_cnt)
+
                 s2_title = f"🔍 Bước 2: {new_cnt} mới / {existing_cnt} đã có"
-                s2_desc = f"Tổng QLVB: {total_rep} | Đã có: {existing_cnt} (không tải lại)"
-                s2_badge = f"✅ {new_cnt} MỚI"
-                s3_title = "🚀 Bước 3: Tải văn bản mới" if new_cnt > 0 else "✅ Bước 3: Đã có đủ văn bản"
-                s3_desc = f"Bấm để tải {new_cnt} văn bản mới (bỏ qua {existing_cnt} VB đã có)" if new_cnt > 0 else f"Tất cả {existing_cnt} văn bản đã có trong thư mục"
-                s3_badge = f"👉 TẢI {new_cnt} MỚI" if new_cnt > 0 else "✅ ĐỦ HỒ SƠ"
-                tip_title = f"📊 ĐỐI CHIẾU XONG: {new_cnt} VĂN BẢN MỚI | {existing_cnt} ĐÃ CÓ SẴN"
-                tip_desc = (
-                    f"👉 Phần mềm sẽ bỏ qua {existing_cnt} văn bản đã có trong thư mục. Bấm [Bước 3] để tải {new_cnt} văn bản mới còn thiếu."
-                    if new_cnt > 0 else
-                    f"👉 Toàn bộ {existing_cnt} văn bản tìm thấy đã có trong thư mục download, không cần tải lại!"
-                )
+                if has_plan:
+                    s2_desc = f"Tổng QLVB: {total_rep} | Chọn tải: {sel_total} VB (bỏ qua {skipped_new} mới)"
+                    s2_badge = f"✅ CHỌN {sel_total}"
+                else:
+                    s2_desc = f"Tổng QLVB: {total_rep} | Đã có: {existing_cnt} (không tải lại)"
+                    s2_badge = f"✅ {new_cnt} MỚI"
+
+                if sel_total > 0:
+                    s3_title = f"🚀 Bước 3: Tải {sel_total} văn bản đã chọn" if has_plan else "🚀 Bước 3: Tải văn bản mới"
+                    detail_parts = []
+                    if sel_new > 0:
+                        detail_parts.append(f"{sel_new} mới")
+                    if sel_ex > 0:
+                        detail_parts.append(f"{sel_ex} tải lại")
+                    detail_txt = " + ".join(detail_parts) or f"{sel_total} VB"
+                    s3_desc = (
+                        f"Bấm để tải {detail_txt} (bỏ qua {skipped_new} mới, {existing_cnt - sel_ex} đã có)"
+                        if has_plan else
+                        f"Bấm để tải {new_cnt} văn bản mới (bỏ qua {existing_cnt} VB đã có)"
+                    )
+                    s3_badge = f"👉 TẢI {sel_total} VB" if has_plan else f"👉 TẢI {new_cnt} MỚI"
+                    tip_title = (
+                        f"📊 ĐÃ CHỌN TẢI {sel_total} VĂN BẢN ({detail_txt.upper()})"
+                        if has_plan else
+                        f"📊 ĐỐI CHIẾU XONG: {new_cnt} VĂN BẢN MỚI | {existing_cnt} ĐÃ CÓ SẴN"
+                    )
+                    tip_desc = (
+                        f"👉 Phần mềm sẽ tải {sel_total} văn bản đã chọn và bỏ qua {skipped_new} văn bản mới đã bỏ tích cùng {existing_cnt - sel_ex} văn bản đã có. Bấm [Bước 3] để bắt đầu."
+                        if has_plan else
+                        f"👉 Phần mềm sẽ bỏ qua {existing_cnt} văn bản đã có trong thư mục. Bấm [Bước 3] để tải {new_cnt} văn bản mới còn thiếu."
+                    )
+                else:
+                    s3_title = "✅ Bước 3: Không có VB cần tải" if has_plan else "✅ Bước 3: Đã có đủ văn bản"
+                    s3_desc = "Chưa chọn văn bản nào để tải ở Bước 2" if has_plan else f"Tất cả {existing_cnt} văn bản đã có trong thư mục"
+                    s3_badge = "⏸ CHƯA CHỌN" if has_plan else "✅ ĐỦ HỒ SƠ"
+                    tip_title = "📊 CHƯA CHỌN VĂN BẢN ĐỂ TẢI" if has_plan else f"📊 ĐỐI CHIẾU XONG: 0 VĂN BẢN MỚI | {existing_cnt} ĐÃ CÓ SẴN"
+                    tip_desc = (
+                        "👉 Bạn đang bỏ chọn tất cả văn bản ở Bước 2. Hãy bấm lại [Bước 2] để tích chọn ít nhất 1 văn bản cần tải."
+                        if has_plan else
+                        f"👉 Toàn bộ {existing_cnt} văn bản tìm thấy đã có trong thư mục download, không cần tải lại!"
+                    )
             else:
                 cnt = extra_info if extra_info is not None else 0
                 s2_title = f"🔍 Bước 2: Tìm thấy {cnt} VB"
@@ -2312,6 +2615,7 @@ class QLVBApp(tk.Tk):
         self._last_checked_criteria = None
         self._last_checked_out_dir = ""
         self._last_checked_report = None
+        self._last_selection_plan = None
         self._single_check_seq += 1
         if not (self.worker_thread and self.worker_thread.is_alive()):
             if self._safe_is_logged_in():
@@ -2319,10 +2623,19 @@ class QLVBApp(tk.Tk):
             else:
                 self._set_single_step(1)
 
+    def apply_cross_check_selection(self, plan: dict):
+        """Lưu lựa chọn văn bản từ bảng đối chiếu Bước 2 và cập nhật thẻ Bước 3."""
+        self._last_selection_plan = dict(plan) if isinstance(plan, dict) else None
+        if isinstance(self._last_checked_report, dict):
+            self._last_checked_report["selection_plan"] = self._last_selection_plan
+            if not (self.worker_thread and self.worker_thread.is_alive()) and self._last_checked_criteria is not None:
+                self._set_single_step(3, extra_info=self._last_checked_report)
+
     def clear_search_fields(self):
         self._last_checked_criteria = None
         self._last_checked_out_dir = ""
         self._last_checked_report = None
+        self._last_selection_plan = None
         self._single_check_seq += 1
         self.txt_s_keyword.delete(0, "end")
         self.txt_s_number.delete(0, "end")
@@ -2987,6 +3300,7 @@ class QLVBApp(tk.Tk):
         self._last_checked_criteria = None
         self._last_checked_out_dir = ""
         self._last_checked_report = None
+        self._last_selection_plan = None
 
         resolved_agency = resolve_agency_for_search(agency)
         require_doc_date = self.settings.get("download", {}).get("require_doc_date", True)
@@ -3112,6 +3426,8 @@ class QLVBApp(tk.Tk):
             return
 
         cur_criteria = (kw, so_kh, agency, from_d, to_d)
+        excluded_doc_keys = set()
+        force_download_keys = set()
         if cur_criteria != self._last_checked_criteria or not out_dir:
             proj_label = kw or so_kh or agency or "Tra cứu"
             chosen_dir = filedialog.askdirectory(
@@ -3125,6 +3441,19 @@ class QLVBApp(tk.Tk):
             self.txt_s_out.insert(0, out_dir)
             self.settings.setdefault("output", {})["base_dir"] = out_dir
             self._save_settings()
+        elif isinstance(self._last_selection_plan, dict):
+            plan = self._last_selection_plan
+            report_truncated = bool(
+                isinstance(self._last_checked_report, dict) and self._last_checked_report.get("truncated")
+            )
+            if plan.get("selected_total", 0) == 0 and not report_truncated:
+                messagebox.showinfo(
+                    "Chưa chọn văn bản",
+                    "Bạn đang bỏ chọn tất cả văn bản ở bảng đối chiếu Bước 2.\nVui lòng bấm lại [Bước 2] để chọn ít nhất 1 văn bản cần tải."
+                )
+                return
+            excluded_doc_keys = set(plan.get("excluded_keys") or [])
+            force_download_keys = set(plan.get("force_keys") or [])
 
         os.makedirs(out_dir, exist_ok=True)
         self.btn_s_start.config(state="disabled")
@@ -3133,12 +3462,24 @@ class QLVBApp(tk.Tk):
 
         self.worker_thread = threading.Thread(
             target=self._run_single_worker,
-            args=(kw, so_kh, agency, from_d, to_d, out_dir, naming_fmt, use_ai),
+            args=(kw, so_kh, agency, from_d, to_d, out_dir, naming_fmt, use_ai, excluded_doc_keys, force_download_keys),
             daemon=True
         )
         self.worker_thread.start()
 
-    def _run_single_worker(self, kw, so_kh, agency, from_d, to_d, out_dir, naming_fmt="", use_ai=True):
+    def _run_single_worker(
+        self,
+        kw,
+        so_kh,
+        agency,
+        from_d,
+        to_d,
+        out_dir,
+        naming_fmt="",
+        use_ai=True,
+        excluded_doc_keys=None,
+        force_download_keys=None
+    ):
         db = None
         try:
             self.set_status("Đang chuẩn bị phiên làm việc...", state="processing")
@@ -3224,7 +3565,9 @@ class QLVBApp(tk.Tk):
                         from_date=from_d,
                         to_date=to_d,
                         target_dir=out_dir,
-                        naming_format=naming_fmt
+                        naming_format=naming_fmt,
+                        excluded_doc_keys=excluded_doc_keys,
+                        force_download_keys=force_download_keys
                     )
                 finally:
                     worker_db.close()

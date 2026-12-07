@@ -15,7 +15,7 @@ from .downloader import Downloader
 from .search import SearchEngine
 from .main_file import separate_main_and_appendix_files, detect_file_doc_type, get_appendix_label
 from .report import generate_excel_report
-from .crosscheck import FolderInventory
+from .crosscheck import FolderInventory, make_document_selection_key
 
 
 def to_win_long_path(path: str) -> str:
@@ -158,7 +158,9 @@ class QLVBOrchestrator:
         project_name: str,
         keyword_matched: str,
         target_dir: str,
-        seen_docids: set
+        seen_docids: set,
+        excluded_doc_keys: Optional[set] = None,
+        force_download_keys: Optional[set] = None
     ) -> bool:
         """Xử lý tải và lưu một văn bản cụ thể. Trả về True nếu tải mới thành công."""
         self.check_and_handle_session()
@@ -177,6 +179,17 @@ class QLVBOrchestrator:
         if self.require_doc_date and row_info.get("found_date_col", False) and not ngay:
             self.log(f"      [Bỏ qua] {so_kh or trich_yeu[:50]}... -> Bỏ qua vì chưa có ngày văn bản trên hệ thống.")
             return False
+
+        # Bỏ qua sớm nếu người dùng đã bỏ chọn ở Bước 2 (và đủ thông tin định danh trên dòng)
+        early_keys = set()
+        if docid:
+            early_keys.add(make_document_selection_key(docid=docid))
+        if so_kh and ngay:
+            early_keys.add(make_document_selection_key(so_ky_hieu=so_kh, ngay=ngay, trich_yeu=trich_yeu))
+        if early_keys and excluded_doc_keys and (early_keys & excluded_doc_keys):
+            if not (force_download_keys and (early_keys & force_download_keys)):
+                self.log(f"      [Bỏ qua theo lựa chọn] {so_kh or docid or trich_yeu[:40]} -> Người dùng đã bỏ chọn ở Bước 2.")
+                return False
 
         # Nếu chưa có docid trực tiếp từ dòng (hoặc chưa có ngày khi bảng không có cột ngày rõ ràng), click mở chi tiết
         opened_modal = False
@@ -226,8 +239,22 @@ class QLVBOrchestrator:
             return False
         seen_docids.add(docid)
 
+        id_key = make_document_selection_key(docid=docid)
+        meta_key = make_document_selection_key(so_ky_hieu=so_kh, ngay=ngay, trich_yeu=trich_yeu)
+        candidate_keys = {k for k in (id_key, meta_key) if k}
+        is_forced = bool(force_download_keys and (candidate_keys & force_download_keys))
+        is_excluded = bool(excluded_doc_keys and (candidate_keys & excluded_doc_keys))
+
+        if is_excluded and not is_forced:
+            self.log(f"      [Bỏ qua theo lựa chọn] {so_kh or docid} -> Người dùng đã bỏ chọn ở Bước 2.")
+            if opened_modal:
+                self.search.close_detail_modal()
+            return False
+        if is_forced:
+            self.log(f"      [Tải lại theo lựa chọn] {so_kh or docid} -> Tải lại theo yêu cầu người dùng ở Bước 2.")
+
         # 1. Khử trùng: Kiểm tra xem văn bản đã có trong DB và file thực sự còn trên ổ đĩa hay không
-        if self.db.has_document(docid):
+        if not is_forced and self.db.has_document(docid):
             existing_doc = self.db.get_document(docid)
             orig_main_path = existing_doc.get("main_file_path", "")
             all_files = self.db.get_files_by_docid(docid)
@@ -287,11 +314,13 @@ class QLVBOrchestrator:
                 self.log(f"      [Tải lại] Văn bản {so_kh or docid} có trong DB nhưng file không còn trên ổ đĩa -> Tải lại")
 
         # 1b. Đối chiếu trực tiếp trên thư mục đích (kể cả khi chưa có trong index.db)
-        existing_match = self._get_inventory(target_dir).find_existing_match(
-            docid=docid,
-            so_ky_hieu=so_kh,
-            ngay=ngay
-        )
+        existing_match = None
+        if not is_forced:
+            existing_match = self._get_inventory(target_dir).find_existing_match(
+                docid=docid,
+                so_ky_hieu=so_kh,
+                ngay=ngay
+            )
         if existing_match:
             matched_path = existing_match.get("matched_path", "")
             matched_name = existing_match.get("matched_name", "")
@@ -608,7 +637,9 @@ class QLVBOrchestrator:
         from_date: str = "",
         to_date: str = "",
         target_dir: Optional[str] = None,
-        naming_format: Optional[str] = None
+        naming_format: Optional[str] = None,
+        excluded_doc_keys: Optional[set] = None,
+        force_download_keys: Optional[set] = None
     ) -> Dict[str, Any]:
         """Thực thi tìm kiếm và tải cho chế độ Tra cứu đơn lẻ (Tab 1)."""
         target_dir = target_dir or self.base_dir
@@ -659,16 +690,18 @@ class QLVBOrchestrator:
                         project_name="Tra cứu đơn lẻ",
                         keyword_matched=match_label,
                         target_dir=target_dir,
-                        seen_docids=seen_docids
+                        seen_docids=seen_docids,
+                        excluded_doc_keys=excluded_doc_keys,
+                        force_download_keys=force_download_keys
                     )
                     if success:
                         total_downloaded += 1
                         if self.progress_callback:
                             self.progress_callback(r_idx, total_in_page, f"Đã xong [{r_idx}/{total_in_page}]: {doc_name_preview}")
+                        time.sleep(1.2)
                     else:
                         if self.progress_callback:
                             self.progress_callback(r_idx, total_in_page, f"Đã bỏ qua/trùng [{r_idx}/{total_in_page}]: {doc_name_preview}")
-                    time.sleep(1.2)
 
                 if not self.search.go_to_next_page():
                     break
