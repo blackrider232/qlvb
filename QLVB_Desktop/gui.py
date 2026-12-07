@@ -7,7 +7,7 @@ import subprocess
 import webbrowser
 import yaml
 import tkinter as tk
-from tkinter import ttk, filedialog, messagebox, scrolledtext
+from tkinter import ttk, filedialog, messagebox, scrolledtext, font as tkfont
 
 if getattr(sys, 'frozen', False):
     APP_DIR = os.path.dirname(os.path.abspath(sys.executable))
@@ -466,26 +466,98 @@ class CrossCheckResultDialog(tk.Toplevel):
         self.parent = parent
         self.report = report or {}
         self.title("🔍 Kết quả đối chiếu thư mục & văn bản QLVB (Bước 2)")
-        self.geometry("1040x660")
-        self.minsize(820, 500)
+
+        screen_w = max(800, self.winfo_screenwidth())
+        screen_h = max(600, self.winfo_screenheight())
+        w = min(1100, max(820, screen_w - 60))
+        h = min(700, max(540, screen_h - 100))
+        self.minsize(780, 500)
+        self.resizable(True, True)
         self.configure(bg="#F1F5F9")
 
         try:
-            x = parent.winfo_rootx() + (parent.winfo_width() - 1040) // 2
-            y = parent.winfo_rooty() + (parent.winfo_height() - 660) // 2
-            self.geometry(f"1040x660+{max(x, 20)}+{max(y, 20)}")
+            px = parent.winfo_rootx() if parent.winfo_width() > 50 else 0
+            py = parent.winfo_rooty() if parent.winfo_height() > 50 else 0
+            pw = parent.winfo_width() if parent.winfo_width() > 50 else screen_w
+            ph = parent.winfo_height() if parent.winfo_height() > 50 else screen_h
+            x = max(10, min(screen_w - w - 10, px + (pw - w) // 2))
+            y = max(10, min(screen_h - h - 40, py + (ph - h) // 2))
+            self.geometry(f"{w}x{h}+{x}+{y}")
         except Exception:
-            pass
+            self.geometry(f"{w}x{h}")
 
-        if hasattr(parent, "photo_app_icon") and parent.photo_app_icon:
-            try:
-                self.iconphoto(True, parent.photo_app_icon)
-            except Exception:
-                pass
+        apply_window_icon(
+            self,
+            getattr(parent, "ico_path", ""),
+            getattr(parent, "photo_app_icon", None)
+        )
+
+        self._is_maximized = False
+        self._normal_geometry = None
+        self._header_wrap_labels = []
+        self._trees = []
+        self._sort_states = {}
+        self._notebook = None
 
         self._build_ui()
         self.bind("<Escape>", lambda e: self.destroy())
-        self.transient(parent)
+        self.bind("<Configure>", self._on_dialog_configure)
+        self.lift()
+        self.focus_set()
+
+    def _toggle_maximize(self):
+        """Phóng to toàn màn hình hoặc khôi phục kích thước ban đầu."""
+        if not self._is_maximized:
+            try:
+                self._normal_geometry = self.geometry()
+            except Exception:
+                self._normal_geometry = None
+            try:
+                if sys.platform.startswith("win"):
+                    self.state("zoomed")
+                else:
+                    sw = max(800, self.winfo_screenwidth())
+                    sh = max(600, self.winfo_screenheight() - 48)
+                    self.geometry(f"{sw}x{sh}+0+0")
+                self._is_maximized = True
+                if hasattr(self, "btn_maximize"):
+                    self.btn_maximize.config(text="❐ Thu gọn")
+            except Exception:
+                pass
+        else:
+            try:
+                if sys.platform.startswith("win"):
+                    self.state("normal")
+                if self._normal_geometry:
+                    self.geometry(self._normal_geometry)
+                self._is_maximized = False
+                if hasattr(self, "btn_maximize"):
+                    self.btn_maximize.config(text="⛶ Phóng to")
+            except Exception:
+                pass
+
+    def _on_dialog_configure(self, event):
+        if event.widget is not self:
+            return
+        wrap_w = max(400, int(event.width) - 48)
+        for lbl in self._header_wrap_labels:
+            try:
+                lbl.config(wraplength=wrap_w)
+            except Exception:
+                pass
+        if hasattr(self, "lbl_row_preview"):
+            try:
+                self.lbl_row_preview.config(wraplength=wrap_w)
+            except Exception:
+                pass
+        if sys.platform.startswith("win") and hasattr(self, "btn_maximize"):
+            try:
+                zoomed = (self.state() == "zoomed")
+                if zoomed != self._is_maximized:
+                    self._is_maximized = zoomed
+                    self.btn_maximize.config(text="❐ Thu gọn" if zoomed else "⛶ Phóng to")
+            except Exception:
+                pass
 
     def _build_ui(self):
         out_dir = self.report.get("out_dir", "")
@@ -496,17 +568,37 @@ class CrossCheckResultDialog(tk.Toplevel):
         truncated = self.report.get("truncated", False)
 
         top = tk.Frame(self, bg="#1E3A8A", padx=16, pady=10)
-        top.pack(fill="x")
+        top.pack(side="top", fill="x")
+
+        top_title_row = tk.Frame(top, bg="#1E3A8A")
+        top_title_row.pack(fill="x")
         tk.Label(
-            top,
+            top_title_row,
             text="🔍 ĐỐI CHIẾU CHÉO VĂN BẢN QLVB VỚI THƯ MỤC TẢI",
             font=(UI_FONT, 11, "bold"),
             fg="#FFFFFF",
             bg="#1E3A8A"
-        ).pack(anchor="w")
+        ).pack(side="left", anchor="w")
+
+        self.btn_maximize = tk.Button(
+            top_title_row,
+            text="⛶ Phóng to",
+            font=(UI_FONT, 9, "bold"),
+            bg="#2563EB",
+            fg="#FFFFFF",
+            activebackground="#1D4ED8",
+            activeforeground="#FFFFFF",
+            bd=0,
+            padx=10,
+            pady=3,
+            cursor="hand2",
+            command=self._toggle_maximize
+        )
+        self.btn_maximize.pack(side="right")
+
         criteria_summary = self.report.get("criteria_summary", "")
         if criteria_summary:
-            tk.Label(
+            lbl_crit = tk.Label(
                 top,
                 text=f"🔎 Tiêu chí: {criteria_summary}",
                 font=(UI_FONT, 9, "bold"),
@@ -514,8 +606,10 @@ class CrossCheckResultDialog(tk.Toplevel):
                 bg="#1E3A8A",
                 wraplength=980,
                 justify="left"
-            ).pack(anchor="w", pady=(2, 0))
-        tk.Label(
+            )
+            lbl_crit.pack(anchor="w", pady=(2, 0))
+            self._header_wrap_labels.append(lbl_crit)
+        lbl_folder = tk.Label(
             top,
             text=f"📁 Thư mục kiểm tra: {out_dir}",
             font=(UI_FONT, 9),
@@ -523,10 +617,12 @@ class CrossCheckResultDialog(tk.Toplevel):
             bg="#1E3A8A",
             wraplength=980,
             justify="left"
-        ).pack(anchor="w", pady=(2, 0))
+        )
+        lbl_folder.pack(anchor="w", pady=(2, 0))
+        self._header_wrap_labels.append(lbl_folder)
 
         summary_row = tk.Frame(self, bg="#F1F5F9", padx=14, pady=10)
-        summary_row.pack(fill="x")
+        summary_row.pack(side="top", fill="x")
 
         tiles = [
             ("Tổng tìm thấy trên QLVB", str(total_rep), "#EFF6FF", "#BFDBFE", "#1E40AF"),
@@ -554,69 +650,107 @@ class CrossCheckResultDialog(tk.Toplevel):
                 fg="#475569",
                 justify="left",
                 padx=16
-            ).pack(anchor="w", pady=(0, 6))
+            ).pack(side="top", anchor="w", pady=(0, 6))
 
-        nb_wrap = tk.Frame(self, bg="#F1F5F9", padx=14)
-        nb_wrap.pack(fill="both", expand=True)
-        nb = ttk.Notebook(nb_wrap)
-        nb.pack(fill="both", expand=True)
+        # Ghim thanh thao tác dưới đáy TRƯỚC bảng kết quả để không bao giờ bị che mất khi cửa sổ nhỏ
+        self.footer = tk.Frame(self, bg="#E2E8F0", padx=14, pady=10)
+        self.footer.pack(side="bottom", fill="x")
 
-        tab_new = tk.Frame(nb, bg="#FFFFFF")
-        tab_existing = tk.Frame(nb, bg="#FFFFFF")
-        nb.add(tab_new, text=f"🆕 Văn bản mới chưa có ({new_cnt})")
-        nb.add(tab_existing, text=f"✅ Đã có - không tải lại ({existing_cnt})")
+        tk.Frame(self, bg="#CBD5E1", height=1).pack(side="bottom", fill="x")
 
-        self._build_tree(tab_new, self.report.get("new", []), is_existing=False)
-        self._build_tree(tab_existing, self.report.get("existing", []), is_existing=True)
-
-        if new_cnt == 0 and existing_cnt > 0:
-            nb.select(tab_existing)
-
-        footer = tk.Frame(self, bg="#F1F5F9", padx=14, pady=12)
-        footer.pack(fill="x")
+        preview_bar = tk.Frame(self, bg="#F8FAFC", padx=14, pady=5)
+        preview_bar.pack(side="bottom", fill="x")
+        self.lbl_row_preview = tk.Label(
+            preview_bar,
+            text="💡 Mẹo: Kéo đường ngăn ở tiêu đề cột để chỉnh độ rộng • Bấm tiêu đề cột để sắp xếp • Chọn 1 dòng để xem trọn trích yếu.",
+            font=(UI_FONT, 8),
+            bg="#F8FAFC",
+            fg="#334155",
+            anchor="w",
+            justify="left",
+            wraplength=980
+        )
+        self.lbl_row_preview.pack(fill="x")
 
         ttk.Button(
-            footer,
+            self.footer,
             text="📁 Chọn thư mục khác & đối chiếu lại",
             style="Secondary.TButton",
             command=self._recheck_other_folder
         ).pack(side="left")
 
         ttk.Button(
-            footer,
-            text="Đóng",
+            self.footer,
+            text="↔ Tự căn cột",
             style="Secondary.TButton",
-            command=self.destroy
-        ).pack(side="right", padx=(8, 0))
+            command=self._auto_fit_active_tree
+        ).pack(side="left", padx=(8, 0))
 
         if new_cnt > 0:
-            ttk.Button(
-                footer,
-                text=f"🚀 Tải {new_cnt} văn bản mới (Bước 3)",
+            self.btn_start_step3 = ttk.Button(
+                self.footer,
+                text=f"🚀 Đóng & Tải {new_cnt} văn bản mới (Bước 3)",
                 style="Success.TButton",
                 command=self._start_download
-            ).pack(side="right")
+            )
+            self.btn_start_step3.pack(side="right")
+
+            self.btn_close_step3 = ttk.Button(
+                self.footer,
+                text="✔ Đóng bảng để vào Bước 3",
+                style="Primary.TButton",
+                command=self.destroy
+            )
+            self.btn_close_step3.pack(side="right", padx=(0, 8))
+        else:
+            self.btn_close_step3 = ttk.Button(
+                self.footer,
+                text="✔ Đóng bảng (Quay lại màn hình chính)",
+                style="Primary.TButton",
+                command=self.destroy
+            )
+            self.btn_close_step3.pack(side="right")
+
+        nb_wrap = tk.Frame(self, bg="#F1F5F9", padx=14)
+        nb_wrap.pack(fill="both", expand=True, pady=(0, 6))
+        nb = ttk.Notebook(nb_wrap)
+        nb.pack(fill="both", expand=True)
+        self._notebook = nb
+
+        tab_new = tk.Frame(nb, bg="#FFFFFF")
+        tab_existing = tk.Frame(nb, bg="#FFFFFF")
+        nb.add(tab_new, text=f"🆕 Văn bản mới chưa có ({new_cnt})")
+        nb.add(tab_existing, text=f"✅ Đã có - không tải lại ({existing_cnt})")
+
+        self._trees.append(self._build_tree(tab_new, self.report.get("new", []), is_existing=False))
+        self._trees.append(self._build_tree(tab_existing, self.report.get("existing", []), is_existing=True))
+
+        if new_cnt == 0 and existing_cnt > 0:
+            nb.select(tab_existing)
 
     def _build_tree(self, parent_frame, items: list, is_existing: bool):
         cols = ("stt", "so", "ngay", "co_quan", "trich_yeu", "matched") if is_existing else ("stt", "so", "ngay", "co_quan", "trich_yeu")
-        tree = ttk.Treeview(parent_frame, columns=cols, show="headings", height=14)
+        parent_frame.rowconfigure(0, weight=1)
+        parent_frame.columnconfigure(0, weight=1)
+
+        tree = ttk.Treeview(parent_frame, columns=cols, show="headings", height=12)
         vsb = ttk.Scrollbar(parent_frame, orient="vertical", command=tree.yview)
-        tree.configure(yscrollcommand=vsb.set)
+        hsb = ttk.Scrollbar(parent_frame, orient="horizontal", command=tree.xview)
+        tree.configure(yscrollcommand=vsb.set, xscrollcommand=hsb.set)
 
-        tree.heading("stt", text="#")
-        tree.column("stt", width=45, anchor="center", stretch=False)
-        tree.heading("so", text="Số ký hiệu")
-        tree.column("so", width=140, anchor="w", stretch=False)
-        tree.heading("ngay", text="Ngày VB")
-        tree.column("ngay", width=95, anchor="center", stretch=False)
-        tree.heading("co_quan", text="Cơ quan")
-        tree.column("co_quan", width=150, anchor="w", stretch=False)
-        tree.heading("trich_yeu", text="Trích yếu nội dung")
-        tree.column("trich_yeu", width=360 if is_existing else 520, anchor="w")
-
+        col_specs = [
+            ("stt", "#", 48, 40, "center", False),
+            ("so", "Số ký hiệu", 145, 90, "w", True),
+            ("ngay", "Ngày VB", 95, 80, "center", True),
+            ("co_quan", "Cơ quan", 170, 100, "w", True),
+            ("trich_yeu", "Trích yếu nội dung", 420 if is_existing else 580, 220, "w", True),
+        ]
         if is_existing:
-            tree.heading("matched", text="Đã khớp trong thư mục")
-            tree.column("matched", width=220, anchor="w")
+            col_specs.append(("matched", "Đã khớp trong thư mục", 240, 140, "w", True))
+
+        for col_id, title_txt, w, min_w, anchor, can_stretch in col_specs:
+            tree.heading(col_id, text=title_txt, command=lambda c=col_id, t=tree: self._sort_tree_column(t, c))
+            tree.column(col_id, width=w, minwidth=min_w, anchor=anchor, stretch=can_stretch)
 
         for idx, it in enumerate(items, start=1):
             vals = [
@@ -632,8 +766,102 @@ class CrossCheckResultDialog(tk.Toplevel):
                 vals.append(f"[{src}] {m_name}".strip())
             tree.insert("", "end", values=vals)
 
-        tree.pack(side="left", fill="both", expand=True)
-        vsb.pack(side="right", fill="y")
+        tree.bind("<<TreeviewSelect>>", lambda _e, t=tree, ex=is_existing: self._on_row_select(t, ex))
+
+        tree.grid(row=0, column=0, sticky="nsew")
+        vsb.grid(row=0, column=1, sticky="ns")
+        hsb.grid(row=1, column=0, sticky="ew")
+        return tree
+
+    def _on_row_select(self, tree, is_existing: bool):
+        sel = tree.selection()
+        if not sel:
+            return
+        vals = tree.item(sel[0], "values")
+        if not vals:
+            return
+        so = vals[1] if len(vals) > 1 else ""
+        ngay = vals[2] if len(vals) > 2 else ""
+        cq = vals[3] if len(vals) > 3 else ""
+        ty = vals[4] if len(vals) > 4 else ""
+        text = f"📄 {so} | {ngay} | {cq} — {ty}"
+        if is_existing and len(vals) > 5 and vals[5]:
+            text += f"  (Khớp: {vals[5]})"
+        self.lbl_row_preview.config(text=text)
+
+    def _sort_tree_column(self, tree, col: str):
+        reverse = self._sort_states.get((id(tree), col), False)
+        self._sort_states[(id(tree), col)] = not reverse
+
+        def _parse_date(val: str):
+            parts = [p for p in str(val).replace("-", "/").replace(".", "/").split("/") if p.isdigit()]
+            if len(parts) == 3:
+                d, m, y = int(parts[0]), int(parts[1]), int(parts[2])
+                if y < 100:
+                    y += 2000
+                return (y, m, d)
+            return (0, 0, 0)
+
+        rows = []
+        for iid in tree.get_children(""):
+            val = tree.set(iid, col)
+            if col == "stt":
+                try:
+                    key = int(val)
+                except Exception:
+                    key = 0
+            elif col == "ngay":
+                key = _parse_date(val)
+            else:
+                key = str(val).lower()
+            rows.append((key, iid))
+
+        rows.sort(key=lambda item: item[0], reverse=reverse)
+        for idx, (_, iid) in enumerate(rows):
+            tree.move(iid, "", idx)
+
+    def _auto_fit_active_tree(self):
+        """Tự động căn độ rộng các cột của bảng đang hiển thị theo nội dung thực tế."""
+        if not self._notebook or not self._trees:
+            return
+        try:
+            idx = self._notebook.index(self._notebook.select())
+            tree = self._trees[idx]
+        except Exception:
+            tree = self._trees[0]
+
+        try:
+            measure_font = tkfont.nametofont("TkDefaultFont")
+            measure = measure_font.measure
+        except Exception:
+            measure = lambda s: len(str(s)) * 7
+
+        bounds = {
+            "stt": (42, 65),
+            "so": (110, 260),
+            "ngay": (85, 130),
+            "co_quan": (120, 320),
+            "trich_yeu": (260, 900),
+            "matched": (160, 420),
+        }
+
+        cols = tree["columns"]
+        children = tree.get_children("")
+        for col in cols:
+            min_w, max_w = bounds.get(col, (80, 400))
+            header_txt = tree.heading(col).get("text", "")
+            best_w = measure(header_txt) + 26
+            for iid in children[:300]:
+                cell_txt = str(tree.set(iid, col) or "")
+                if cell_txt:
+                    w = measure(cell_txt) + 24
+                    if w > best_w:
+                        best_w = w
+                    if best_w >= max_w:
+                        best_w = max_w
+                        break
+            final_w = max(min_w, min(max_w, int(best_w)))
+            tree.column(col, width=final_w)
 
     def _recheck_other_folder(self):
         self.destroy()
