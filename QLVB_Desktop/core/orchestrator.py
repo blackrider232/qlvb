@@ -557,6 +557,49 @@ class QLVBOrchestrator:
             safe_rmtree(temp_extract_dir)
             self.search.close_detail_modal()
 
+    def _execute_search_with_retry(
+        self,
+        keyword: str = "",
+        so_ky_hieu: str = "",
+        co_quan: str = "",
+        from_date: str = "",
+        to_date: str = "",
+    ):
+        """Thực thi tìm kiếm và tự động nạp lại trang Tra cứu nếu bảng DOM cũ không chịu cập nhật."""
+        fill_kwargs: Dict[str, Any] = {"keyword": keyword}
+        if so_ky_hieu:
+            fill_kwargs["so_ky_hieu"] = so_ky_hieu
+        if co_quan:
+            fill_kwargs["co_quan"] = co_quan
+        fill_kwargs["from_date"] = from_date
+        fill_kwargs["to_date"] = to_date
+
+        self.search.fill_search_form(**fill_kwargs)
+        snap = self.search.capture_search_snapshot() if hasattr(self.search, "capture_search_snapshot") else None
+        self.search.trigger_search()
+        if hasattr(self.search, "wait_for_search_results"):
+            ok = self.search.wait_for_search_results(snap, timeout_sec=15.0)
+            if not ok:
+                try:
+                    self.search.navigate_to_tra_cuu(force_reload=True)
+                except TypeError:
+                    self.search.navigate_to_tra_cuu()
+                self.search.fill_search_form(**fill_kwargs)
+                snap2 = self.search.capture_search_snapshot() if hasattr(self.search, "capture_search_snapshot") else None
+                try:
+                    self.search.trigger_search(prefer_click=True)
+                except TypeError:
+                    self.search.trigger_search()
+                ok2 = self.search.wait_for_search_results(snap2, timeout_sec=15.0)
+                if not ok2 and isinstance(snap2, dict) and snap2.get("had_rows"):
+                    raise RuntimeError(
+                        "Hệ thống QLVB chưa cập nhật kết quả tìm kiếm mới (vẫn giữ bảng kết quả của dự án trước). Vui lòng thử lại."
+                    )
+        else:
+            self.search.wait_for_table_loaded(timeout_sec=6.0)
+        self.search.ensure_page_size_100()
+        self.search.wait_for_table_loaded(timeout_sec=4.0)
+
     def run_single_search(
         self,
         keyword: str = "",
@@ -584,21 +627,13 @@ class QLVBOrchestrator:
             if from_date or to_date: criteria.append(f"Thời gian: {from_date or '...'} -> {to_date or '...'}")
             self.log(f"  Tiêu chí: {' | '.join(criteria) if criteria else 'Tất cả'}")
 
-            self.search.fill_search_form(
+            self._execute_search_with_retry(
                 keyword=keyword,
                 so_ky_hieu=so_ky_hieu,
                 co_quan=co_quan,
                 from_date=from_date,
-                to_date=to_date
+                to_date=to_date,
             )
-            snap = self.search.capture_search_snapshot() if hasattr(self.search, "capture_search_snapshot") else None
-            self.search.trigger_search()
-            if hasattr(self.search, "wait_for_search_results"):
-                self.search.wait_for_search_results(snap, timeout_sec=15.0)
-            else:
-                self.search.wait_for_table_loaded(timeout_sec=6.0)
-            self.search.ensure_page_size_100()
-            self.search.wait_for_table_loaded(timeout_sec=4.0)
 
             match_label = keyword or so_ky_hieu or co_quan or "Tra cứu đơn lẻ"
 
@@ -684,19 +719,11 @@ class QLVBOrchestrator:
                         break
 
                     self.log(f"  -> Tìm kiếm từ khóa: '{kw}'")
-                    self.search.fill_search_form(
+                    self._execute_search_with_retry(
                         keyword=kw,
                         from_date=project.from_date,
-                        to_date=project.to_date
+                        to_date=project.to_date,
                     )
-                    snap = self.search.capture_search_snapshot() if hasattr(self.search, "capture_search_snapshot") else None
-                    self.search.trigger_search()
-                    if hasattr(self.search, "wait_for_search_results"):
-                        self.search.wait_for_search_results(snap, timeout_sec=15.0)
-                    else:
-                        self.search.wait_for_table_loaded(timeout_sec=6.0)
-                    self.search.ensure_page_size_100()
-                    self.search.wait_for_table_loaded(timeout_sec=4.0)
 
                     page_num = 1
                     while not self.is_stopped:

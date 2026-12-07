@@ -327,6 +327,8 @@ class QLVBWebAgentState:
         self.single_step: Any = 1
         self.single_count: int = 0
         self.single_crosscheck: Optional[Dict[str, Any]] = None
+        self.single_criteria: Optional[Dict[str, str]] = None
+        self._single_check_seq: int = 0
         self.batch_step: Any = 2 if os.path.exists(self.excel_path) else 1
         self.batch_count: int = 0
 
@@ -531,6 +533,7 @@ class QLVBWebAgentState:
                 "single_step": self.single_step,
                 "single_count": self.single_count,
                 "single_crosscheck": self.single_crosscheck,
+                "single_criteria": self.single_criteria,
                 "batch_step": self.batch_step,
                 "batch_count": len(self.projects),
                 "is_running": self.is_running,
@@ -646,15 +649,28 @@ class QLVBWebAgentState:
             self.save_settings()
         require_doc_date = self.settings.get("download", {}).get("require_doc_date", True)
 
+        req_criteria = {
+            "keyword": (kw or "").strip(),
+            "number": (so_kh or "").strip(),
+            "agency": (agency or "").strip(),
+            "from_date": (from_d or "").strip(),
+            "to_date": (to_d or "").strip()
+        }
+        self._single_check_seq += 1
+        req_seq = self._single_check_seq
+
         self.set_status("Đang kiểm tra và đối chiếu với thư mục tải...", "processing")
         self.single_step = "2_checking"
+        self.single_count = 0
         self.single_crosscheck = None
+        self.single_criteria = req_criteria
         criteria_msg = []
         if kw: criteria_msg.append(f"Trích yếu='{kw}'")
         if so_kh: criteria_msg.append(f"Số='{so_kh}'")
         if resolved_agency: criteria_msg.append(f"Cơ quan='{resolved_agency}'")
         if from_d or to_d: criteria_msg.append(f"Thời gian='{from_d} -> {to_d}'")
-        self.log(f"[+] Đang tra cứu & đối chiếu: {', '.join(criteria_msg)} | Thư mục='{target_out_dir}'...", "info")
+        criteria_summary = ", ".join(criteria_msg)
+        self.log(f"[+] Đang tra cứu & đối chiếu: {criteria_summary} | Thư mục='{target_out_dir}'...", "info")
 
         def _check_bg():
             try:
@@ -666,7 +682,8 @@ class QLVBWebAgentState:
                     if not logged_in:
                         self.log("[!] Chưa đăng nhập hoặc quá thời gian chờ.", "error")
                         self.set_status("Chưa đăng nhập QLVB", "error")
-                        self.single_step = 1
+                        if req_seq == self._single_check_seq:
+                            self.single_step = 1
                         return
                     self.log("[OK] Đã đăng nhập QLVB! Trình duyệt đã tự động ẩn vào chạy ngầm.", "success")
                 else:
@@ -676,6 +693,8 @@ class QLVBWebAgentState:
                 in_tra_cuu, cnt, rows, truncated = self.browser_ctrl.check_tra_cuu_and_collect_rows(
                     kw=kw, so_kh=so_kh, co_quan=resolved_agency, from_d=from_d, to_d=to_d
                 )
+                if req_seq != self._single_check_seq:
+                    return
                 if not in_tra_cuu:
                     self.log("[!] CẢNH BÁO: Chưa tìm thấy form tra cứu văn bản. Đang mở lại Pop-up để kiểm tra.", "warning")
                     self.browser_ctrl.show_browser(as_popup=True)
@@ -691,6 +710,8 @@ class QLVBWebAgentState:
                     truncated=truncated
                 )
                 report["checked_at"] = time.strftime("%H:%M:%S")
+                report["criteria"] = req_criteria
+                report["criteria_summary"] = criteria_summary
                 self.single_crosscheck = report
                 self.single_count = report["total_reported"]
                 self.single_step = 3
@@ -718,6 +739,8 @@ class QLVBWebAgentState:
                     "done"
                 )
             except Exception as e:
+                if req_seq != self._single_check_seq:
+                    return
                 self.log(f"[!] Lỗi khi đối chiếu văn bản: {e}", "error")
                 self.set_status(f"Lỗi đối chiếu văn bản: {e}", "error")
                 self.single_step = 2
@@ -732,6 +755,17 @@ class QLVBWebAgentState:
         os.makedirs(out_dir, exist_ok=True)
         self.settings.setdefault("output", {})["base_dir"] = out_dir
         self.save_settings()
+
+        req_criteria = {
+            "keyword": (kw or "").strip(),
+            "number": (so_kh or "").strip(),
+            "agency": (agency or "").strip(),
+            "from_date": (from_d or "").strip(),
+            "to_date": (to_d or "").strip()
+        }
+        if self.single_criteria != req_criteria:
+            self.single_crosscheck = None
+            self.single_criteria = req_criteria
 
         self.is_running = True
         self.single_step = "3_downloading"
@@ -1301,10 +1335,13 @@ class QLVBRequestHandler(BaseHTTPRequestHandler):
 
             if path == "/api/single/reset":
                 logged = AGENT_STATE._safe_is_logged_in()
+                AGENT_STATE._single_check_seq += 1
                 AGENT_STATE.single_step = 2 if logged else 1
                 AGENT_STATE.single_count = 0
                 AGENT_STATE.single_crosscheck = None
-                AGENT_STATE.set_status("Đã làm mới form tra cứu.", "done")
+                AGENT_STATE.single_criteria = None
+                if not payload.get("silent"):
+                    AGENT_STATE.set_status("Đã làm mới form tra cứu.", "done")
                 self._send_json({"ok": True, "single_step": AGENT_STATE.single_step})
                 return
 

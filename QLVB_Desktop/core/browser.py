@@ -1126,10 +1126,13 @@ class BrowserController:
         if not in_tra_cuu:
             return False, 0
 
-        se.fill_search_form(keyword=kw, so_ky_hieu=so_kh, co_quan=co_quan, from_date=from_d, to_date=to_d)
-        snap = se.capture_search_snapshot()
-        se.trigger_search()
-        se.wait_for_search_results(snap, timeout_sec=15.0)
+        if hasattr(se, "execute_search"):
+            se.execute_search(keyword=kw, so_ky_hieu=so_kh, co_quan=co_quan, from_date=from_d, to_date=to_d, timeout_sec=15.0)
+        else:
+            se.fill_search_form(keyword=kw, so_ky_hieu=so_kh, co_quan=co_quan, from_date=from_d, to_date=to_d)
+            snap = se.capture_search_snapshot()
+            se.trigger_search()
+            se.wait_for_search_results(snap, timeout_sec=15.0)
         cnt = se.get_search_results_count()
         return True, cnt
 
@@ -1166,11 +1169,15 @@ class BrowserController:
         if not in_tra_cuu:
             return False, 0, [], False
 
-        se.fill_search_form(keyword=kw, so_ky_hieu=so_kh, co_quan=co_quan, from_date=from_d, to_date=to_d)
-        snap = se.capture_search_snapshot()
-        se.trigger_search()
-        se.wait_for_search_results(snap, timeout_sec=15.0)
+        if hasattr(se, "execute_search"):
+            se.execute_search(keyword=kw, so_ky_hieu=so_kh, co_quan=co_quan, from_date=from_d, to_date=to_d, timeout_sec=15.0)
+        else:
+            se.fill_search_form(keyword=kw, so_ky_hieu=so_kh, co_quan=co_quan, from_date=from_d, to_date=to_d)
+            snap = se.capture_search_snapshot()
+            se.trigger_search()
+            se.wait_for_search_results(snap, timeout_sec=15.0)
         se.ensure_page_size_100()
+        se.wait_for_table_loaded(timeout_sec=3.0)
 
         total_cnt = se.get_search_results_count()
         collected: List[Dict[str, Any]] = []

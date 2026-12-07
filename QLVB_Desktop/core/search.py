@@ -296,12 +296,12 @@ class SearchEngine:
 
         return False
 
-    def navigate_to_tra_cuu(self) -> bool:
+    def navigate_to_tra_cuu(self, force_reload: bool = False) -> bool:
         """
         Tự động tìm và bấm vào menu 'Tra cứu văn bản' trên giao diện QLVB Hà Nội.
         Hỗ trợ tìm trên trang chính, sidebar, menu điều hướng và trong các frames.
         """
-        if self.is_in_tra_cuu_page():
+        if not force_reload and self.is_in_tra_cuu_page():
             return True
 
         # 1. Thử gọi trực tiếp JavaScript link menu m4708 của hệ thống
@@ -394,23 +394,61 @@ class SearchEngine:
         def _find_locator():
             for t in targets:
                 try:
-                    loc = t.locator(selector).first
+                    raw_loc = t.locator(selector)
+                    try:
+                        total_cnt = raw_loc.count()
+                        if isinstance(total_cnt, int) and total_cnt > 1:
+                            for idx in range(total_cnt):
+                                cand = raw_loc.nth(idx)
+                                try:
+                                    if cand.is_visible(timeout=200):
+                                        return cand, t
+                                except Exception:
+                                    continue
+                    except Exception:
+                        pass
+                    loc = raw_loc.first
                     if loc.count() > 0:
-                        return loc
+                        return loc, t
                 except Exception:
                     continue
-            return None
+            return None, None
 
         target_loc = None
+        target_frame = None
         deadline = time.time() + (5.0 if val_str else 1.5)
         while time.time() <= deadline:
-            target_loc = _find_locator()
+            target_loc, target_frame = _find_locator()
             if target_loc is not None:
                 break
             time.sleep(0.25)
 
         if target_loc is None:
             return not bool(val_str)
+
+        def _sync_all_in_frame(frame_obj, sel: str, text_val: str):
+            if frame_obj is None:
+                return
+            try:
+                frame_obj.evaluate(
+                    """({sel, val}) => {
+                        const els = Array.from(document.querySelectorAll(sel));
+                        for (const el of els) {
+                            try {
+                                el.value = val;
+                                if (typeof window.jQuery === 'function') {
+                                    try { window.jQuery(el).val(val); } catch (e) {}
+                                }
+                                el.dispatchEvent(new Event('input', { bubbles: true }));
+                                el.dispatchEvent(new Event('change', { bubbles: true }));
+                                el.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true }));
+                            } catch (e) {}
+                        }
+                    }""",
+                    {"sel": sel, "val": text_val}
+                )
+            except Exception:
+                pass
 
         def _set_js(el_loc, text_val: str):
             el_loc.evaluate("""(el, val) => {
@@ -443,6 +481,7 @@ class SearchEngine:
                     actual = str(target_loc.evaluate("el => el.value || ''") or "")
                 except Exception:
                     pass
+            _sync_all_in_frame(target_frame, selector, val_str)
             if is_date:
                 try:
                     target_loc.press("Escape", timeout=500)
@@ -467,6 +506,7 @@ class SearchEngine:
             }""")
         except Exception:
             pass
+        _sync_all_in_frame(target_frame, selector, "")
         return True
 
     def fill_search_form(
@@ -482,7 +522,33 @@ class SearchEngine:
         # 1. Tự động chuyển vào mục Tra cứu văn bản nếu chưa có form
         self.navigate_to_tra_cuu()
 
+        try:
+            self.close_detail_modal()
+        except Exception:
+            pass
+
         frame = self.get_target_frame()
+        try:
+            frame.evaluate("""() => {
+                if (typeof window.page !== 'undefined' && window.page !== null) {
+                    try { window.page.curr_page = 1; } catch (e) {}
+                }
+                const quickSels = ['#txtname', '#txt_search', '#menusearch', "input[name='txtname']"];
+                for (const sel of quickSels) {
+                    document.querySelectorAll(sel).forEach(el => {
+                        if (el && el.value) {
+                            el.value = '';
+                            if (typeof window.jQuery === 'function') {
+                                try { window.jQuery(el).val(''); } catch (e) {}
+                            }
+                            el.dispatchEvent(new Event('input', { bubbles: true }));
+                            el.dispatchEvent(new Event('change', { bubbles: true }));
+                        }
+                    });
+                }
+            }""")
+        except Exception:
+            pass
 
         # 2. Điền Trích yếu
         ok_kw = self.fill_input("#txt_trichyeu, input[name='txt_trichyeu'], input[name='TFXw3zPu6BLeUBAx']", keyword)
@@ -527,27 +593,40 @@ class SearchEngine:
         except Exception:
             pass
 
-    def trigger_search(self) -> bool:
+    def trigger_search(self, prefer_click: bool = False) -> bool:
         """Bấm nút Tìm kiếm (tìm trên frame phù hợp)."""
         frame = self.get_target_frame()
 
-        # 1. Thử gọi hàm JavaScript check_button_click();btnSearchAdvanceClick();
-        try:
-            has_fn = frame.evaluate("typeof window.btnSearchAdvanceClick === 'function'")
-            if has_fn:
-                frame.evaluate("if (typeof check_button_click === 'function') check_button_click(); btnSearchAdvanceClick();")
-                return True
-        except Exception:
-            pass
+        def _try_click_btn() -> bool:
+            try:
+                btn = frame.locator("#btnClickLoading, #btn_timkiem, button:has-text('Tìm kiếm'), input[value='Tìm kiếm']").first
+                if btn.is_visible(timeout=2500):
+                    btn.click()
+                    return True
+            except Exception:
+                pass
+            return False
 
-        # 2. Nút theo id chuẩn của hệ thống Hà Nội
-        try:
-            btn = frame.locator("#btnClickLoading, #btn_timkiem, button:has-text('Tìm kiếm'), input[value='Tìm kiếm']").first
-            if btn.is_visible(timeout=2500):
-                btn.click()
+        def _try_js_search() -> bool:
+            try:
+                has_fn = frame.evaluate("typeof window.btnSearchAdvanceClick === 'function'")
+                if has_fn:
+                    frame.evaluate("if (typeof check_button_click === 'function') check_button_click(); btnSearchAdvanceClick();")
+                    return True
+            except Exception:
+                pass
+            return False
+
+        if prefer_click:
+            if _try_click_btn():
                 return True
-        except Exception:
-            pass
+            if _try_js_search():
+                return True
+        else:
+            if _try_js_search():
+                return True
+            if _try_click_btn():
+                return True
 
         # 3. Thử nút có text "Tìm kiếm"
         try:
@@ -703,42 +782,58 @@ class SearchEngine:
         """Đọc tổng số kết quả tìm thấy hiển thị trên giao diện."""
         frame = self.get_target_frame()
         try:
-            cnt = frame.evaluate("""() => {
+            cnt = frame.evaluate(f"""() => {{
+                // 0. Nếu bảng #dt_basic hiển thị rõ không có dữ liệu thì trả về 0 ngay (tránh dùng totalRecManual cũ)
+                const tblCheck = document.querySelector('#dt_basic');
+                const listWrap = document.querySelector('#div_data_list');
+                {IS_DATA_ROW_JS}
+                if (tblCheck) {{
+                    const dataRows = Array.from(tblCheck.querySelectorAll('tbody tr')).filter(isData);
+                    const tblTxt = (tblCheck.innerText || '').toLowerCase();
+                    const wrapTxt = (listWrap ? listWrap.innerText : '').toLowerCase();
+                    if (dataRows.length === 0 && (
+                        tblTxt.includes('không tìm thấy') || tblTxt.includes('không có dữ liệu') || tblTxt.includes('no data available') ||
+                        wrapTxt.includes('không tìm thấy') || wrapTxt.includes('không có dữ liệu')
+                    )) {{
+                        return 0;
+                    }}
+                }}
+
                 // 1. Kiểm tra biến kết quả động chính xác nhất trên hệ thống QLVB Hà Nội
-                if (typeof window.totalRecManual !== 'undefined' && window.totalRecManual !== null && window.totalRecManual >= 0) {
+                if (typeof window.totalRecManual !== 'undefined' && window.totalRecManual !== null && window.totalRecManual >= 0) {{
                     return parseInt(window.totalRecManual, 10);
-                }
+                }}
 
                 // 2. Kiểm tra phần tử chuẩn #page_comment_text hoặc .total_rec
                 const commentEl = document.querySelector('#page_comment_text, .total_rec');
-                if (commentEl) {
+                if (commentEl) {{
                     const t = (commentEl.innerText || '').trim();
                     const m = t.match(/Tổng\\s*số\\s*bản\\s*ghi\\s*:?\\s*(\\d+)/i) || t.match(/(\\d+)/);
                     if (m) return parseInt(m[1], 10);
-                }
+                }}
 
                 // 3. Tìm trong các nhãn hiển thị số lượng
                 const els = Array.from(document.querySelectorAll('span, div, b, td, label'));
-                for (const el of els) {
+                for (const el of els) {{
                     if (el.offsetWidth <= 0 && el.offsetHeight <= 0) continue;
                     const t = (el.innerText || '').trim();
-                    const m = t.match(/tổng\\s*số\\s*(?:bản\\s*ghi)?\\s*:?\\s*(\\d+)/i) || 
+                    const m = t.match(/tổng\\s*số\\s*(?:bản\\s*ghi)?\\s*:?\\s*(\\d+)/i) ||
                               t.match(/tìm\\s*thấy\\s*:?\\s*(\\d+)/i);
                     if (m) return parseInt(m[1], 10);
-                }
+                }}
 
                 // 4. Fallback: đếm số hàng dữ liệu thực tế trong bảng #dt_basic
                 const tbl = document.querySelector('#dt_basic');
-                if (tbl) {
-                    const trs = Array.from(tbl.querySelectorAll('tbody tr')).filter(tr => {
+                if (tbl) {{
+                    const trs = Array.from(tbl.querySelectorAll('tbody tr')).filter(tr => {{
                         const txt = (tr.innerText || '').trim();
                         return txt && !txt.includes('Không tìm thấy') && !txt.includes('Không có dữ liệu');
-                    });
+                    }});
                     return trs.length;
-                }
+                }}
 
                 return 0;
-            }""")
+            }}""")
             if cnt is not None:
                 return cnt
         except Exception:
@@ -751,12 +846,10 @@ class SearchEngine:
         frame = self.get_target_frame()
         try:
             snap = frame.evaluate(f"""() => {{
-                const tbl = document.querySelector('#dt_basic, table');
-                if (tbl) tbl.setAttribute('data-qlvb-stale', '1');
+                document.querySelectorAll('[data-qlvb-stale]').forEach(el => el.removeAttribute('data-qlvb-stale'));
+
+                const tbl = document.querySelector('#dt_basic') || document.querySelector('table');
                 const tbody = tbl ? tbl.querySelector('tbody') : null;
-                if (tbody) tbody.setAttribute('data-qlvb-stale', '1');
-                const firstRow = tbody ? tbody.querySelector('tr') : null;
-                if (firstRow) firstRow.setAttribute('data-qlvb-stale', '1');
 
                 let prevTotal = null;
                 if (typeof window.totalRecManual !== 'undefined' && window.totalRecManual !== null) {{
@@ -771,12 +864,27 @@ class SearchEngine:
                     }}
                 }}
 
+                // Reset biến tổng của QLVB để tránh giữ nhầm tổng số bản ghi của dự án trước
+                try {{ window.totalRecManual = null; }} catch (e) {{}}
+
+                if (tbody) {{
+                    const allRows = Array.from(tbody.querySelectorAll('tr'));
+                    if (allRows.length > 0) {{
+                        allRows.forEach(tr => tr.setAttribute('data-qlvb-stale', '1'));
+                    }} else {{
+                        tbody.setAttribute('data-qlvb-stale', '1');
+                    }}
+                }} else if (tbl) {{
+                    tbl.setAttribute('data-qlvb-stale', '1');
+                }}
+
                 {IS_DATA_ROW_JS}
                 const trs = tbody ? Array.from(tbody.querySelectorAll('tr')).filter(isData) : [];
-                const firstTxt = trs.length > 0 ? (trs[0].innerText || '').trim().slice(0, 80) : '';
+                const sigRows = trs.slice(0, 3).map(tr => (tr.innerText || '').trim().slice(0, 80)).join('||');
                 return {{
                     prev_total: prevTotal,
-                    prev_sig: `${{trs.length}}|${{firstTxt}}`
+                    prev_sig: `${{trs.length}}|${{sigRows}}`,
+                    had_rows: trs.length > 0
                 }};
             }}""")
             return snap if isinstance(snap, dict) else {}
@@ -794,6 +902,7 @@ class SearchEngine:
         frame = self.get_target_frame()
         prev_total = prev_snapshot.get("prev_total") if isinstance(prev_snapshot, dict) else None
         prev_sig = prev_snapshot.get("prev_sig") if isinstance(prev_snapshot, dict) else None
+        had_rows = bool(prev_snapshot.get("had_rows")) if isinstance(prev_snapshot, dict) else False
         last_state: Dict[str, Any] = {}
 
         while time.time() - start < timeout_sec:
@@ -809,14 +918,19 @@ class SearchEngine:
 
                     const stillStale = Boolean(document.querySelector('[data-qlvb-stale="1"]'));
 
-                    const tbl = document.querySelector('#dt_basic, table');
+                    const tbl = document.querySelector('#dt_basic') || document.querySelector('table');
                     {IS_DATA_ROW_JS}
                     const trs = tbl ? Array.from(tbl.querySelectorAll('tbody tr')).filter(isData) : [];
-                    const firstTxt = trs.length > 0 ? (trs[0].innerText || '').trim().slice(0, 80) : '';
-                    const curSig = `${{trs.length}}|${{firstTxt}}`;
+                    const sigRows = trs.slice(0, 3).map(tr => (tr.innerText || '').trim().slice(0, 80)).join('||');
+                    const curSig = `${{trs.length}}|${{sigRows}}`;
 
+                    const tblText = (tbl ? tbl.innerText : '').toLowerCase();
                     const bodyText = (document.body ? document.body.innerText : '').toLowerCase();
-                    const hasNoData = bodyText.includes('không tìm thấy') || bodyText.includes('không có dữ liệu') || bodyText.includes('no data available');
+                    const hasNoData = trs.length === 0 && (
+                        tblText.includes('không tìm thấy') || tblText.includes('không có dữ liệu') || tblText.includes('no data available') ||
+                        listText.includes('không tìm thấy') || listText.includes('không có dữ liệu') ||
+                        bodyText.includes('không tìm thấy') || bodyText.includes('không có dữ liệu') || bodyText.includes('no data available')
+                    );
 
                     let curTotal = null;
                     if (typeof window.totalRecManual !== 'undefined' && window.totalRecManual !== null) {{
@@ -856,6 +970,10 @@ class SearchEngine:
                 pass
             time.sleep(0.4)
 
+        if last_state and (prev_sig is not None or had_rows):
+            if last_state.get("stillStale") and last_state.get("curSig") == prev_sig and not last_state.get("hasNoData"):
+                return False
+
         return bool(last_state and (last_state.get("rowCount", 0) > 0 or last_state.get("hasNoData")))
 
     def wait_for_table_loaded(self, timeout_sec: float = 6.0) -> bool:
@@ -865,7 +983,7 @@ class SearchEngine:
         while time.time() - start < timeout_sec:
             try:
                 cnt = frame.evaluate(f"""() => {{
-                    const tbl = document.querySelector('#dt_basic, table');
+                    const tbl = document.querySelector('#dt_basic') || document.querySelector('table');
                     if (!tbl) return 0;
                     {IS_DATA_ROW_JS}
                     const trs = Array.from(tbl.querySelectorAll('tbody tr'));
@@ -884,6 +1002,50 @@ class SearchEngine:
                 pass
             time.sleep(0.4)
         return False
+
+    def execute_search(
+        self,
+        keyword: str = "",
+        so_ky_hieu: str = "",
+        co_quan: str = "",
+        from_date: str = "",
+        to_date: str = "",
+        exact: bool = False,
+        timeout_sec: float = 15.0
+    ) -> bool:
+        """Điền tiêu chí, kích hoạt tìm kiếm và đảm bảo bảng DOM đã cập nhật kết quả mới (không giữ kết quả dự án cũ)."""
+        self.fill_search_form(
+            keyword=keyword,
+            so_ky_hieu=so_ky_hieu,
+            co_quan=co_quan,
+            from_date=from_date,
+            to_date=to_date,
+            exact=exact
+        )
+        snap = self.capture_search_snapshot()
+        self.trigger_search()
+        ok = self.wait_for_search_results(snap, timeout_sec=timeout_sec)
+        if ok:
+            return True
+
+        # Thử nạp lại trang Tra cứu sạch sẽ nếu DOM cũ vẫn bị treo sau lần tìm thứ nhất
+        self.navigate_to_tra_cuu(force_reload=True)
+        self.fill_search_form(
+            keyword=keyword,
+            so_ky_hieu=so_ky_hieu,
+            co_quan=co_quan,
+            from_date=from_date,
+            to_date=to_date,
+            exact=exact
+        )
+        snap2 = self.capture_search_snapshot()
+        self.trigger_search(prefer_click=True)
+        ok2 = self.wait_for_search_results(snap2, timeout_sec=timeout_sec)
+        if not ok2 and snap2.get("had_rows"):
+            raise RuntimeError(
+                "Hệ thống QLVB chưa cập nhật kết quả tìm kiếm mới (vẫn giữ bảng kết quả của dự án trước). Vui lòng thử lại."
+            )
+        return ok2
 
     def parse_current_table_rows(self) -> List[Dict[str, Any]]:
         """Bóc tách các dòng văn bản hiển thị trên bảng hiện tại."""

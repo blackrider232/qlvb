@@ -504,6 +504,17 @@ class CrossCheckResultDialog(tk.Toplevel):
             fg="#FFFFFF",
             bg="#1E3A8A"
         ).pack(anchor="w")
+        criteria_summary = self.report.get("criteria_summary", "")
+        if criteria_summary:
+            tk.Label(
+                top,
+                text=f"🔎 Tiêu chí: {criteria_summary}",
+                font=(UI_FONT, 9, "bold"),
+                fg="#E0F2FE",
+                bg="#1E3A8A",
+                wraplength=980,
+                justify="left"
+            ).pack(anchor="w", pady=(2, 0))
         tk.Label(
             top,
             text=f"📁 Thư mục kiểm tra: {out_dir}",
@@ -783,6 +794,10 @@ class QLVBApp(tk.Tk):
         self._browser_action_lock = threading.Lock()
         self.msg_queue = queue.Queue()
         self.is_advanced_search_open = False
+        self._last_checked_criteria = None
+        self._last_checked_out_dir = ""
+        self._last_checked_report = None
+        self._single_check_seq = 0
 
         # Hệ thống lưu trữ Log & Dialog
         self.log_history = []
@@ -1562,6 +1577,10 @@ class QLVBApp(tk.Tk):
         else:
             self._set_single_step(1)
             self.set_status("Đã làm mới form tra cứu. Bấm Bước 1 để mở Pop-up đăng nhập.", state="ready")
+        try:
+            self.txt_s_keyword.focus_set()
+        except Exception:
+            pass
 
     def _update_batch_tip(self, title, guide, bg_color, text_color):
         if hasattr(self, "card_b_tip") and hasattr(self, "lbl_b_tip_title") and hasattr(self, "lbl_b_tip_guide"):
@@ -1745,6 +1764,7 @@ class QLVBApp(tk.Tk):
         self.txt_s_keyword = ttk.Entry(input_row, font=(UI_FONT, 10))
         self.txt_s_keyword.pack(side="left", fill="x", expand=True, ipady=4, padx=(0, 8))
         self.txt_s_keyword.bind("<Return>", lambda e: self.on_s_check_count())
+        self.txt_s_keyword.bind("<KeyRelease>", self._on_single_criteria_changed)
 
         self.btn_toggle_adv = ttk.Button(
             input_row,
@@ -1775,6 +1795,7 @@ class QLVBApp(tk.Tk):
         tk.Label(adv_grid, text="Số ký hiệu văn bản:", font=(UI_FONT, 9, "bold"), fg="#334155", bg="#F8FAFC").grid(row=0, column=0, sticky="w", pady=4)
         self.txt_s_number = ttk.Entry(adv_grid, width=28)
         self.txt_s_number.grid(row=0, column=1, sticky="w", padx=(6, 20), pady=4)
+        self.txt_s_number.bind("<KeyRelease>", self._on_single_criteria_changed)
 
         tk.Label(adv_grid, text="Cơ quan ban hành:", font=(UI_FONT, 9, "bold"), fg="#334155", bg="#F8FAFC").grid(row=0, column=2, sticky="w", pady=4)
         common_agencies = [
@@ -1799,14 +1820,18 @@ class QLVBApp(tk.Tk):
         ]
         self.txt_s_agency = ttk.Combobox(adv_grid, width=30, values=common_agencies)
         self.txt_s_agency.grid(row=0, column=3, sticky="we", padx=(6, 0), pady=4)
+        self.txt_s_agency.bind("<KeyRelease>", self._on_single_criteria_changed)
+        self.txt_s_agency.bind("<<ComboboxSelected>>", self._on_single_criteria_changed)
 
         tk.Label(adv_grid, text="Từ ngày (dd/mm/yyyy):", font=(UI_FONT, 9, "bold"), fg="#334155", bg="#F8FAFC").grid(row=1, column=0, sticky="w", pady=4)
         self.txt_s_from = ttk.Entry(adv_grid, width=28)
         self.txt_s_from.grid(row=1, column=1, sticky="w", padx=(6, 20), pady=4)
+        self.txt_s_from.bind("<KeyRelease>", self._on_single_criteria_changed)
 
         tk.Label(adv_grid, text="Đến ngày (dd/mm/yyyy):", font=(UI_FONT, 9, "bold"), fg="#334155", bg="#F8FAFC").grid(row=1, column=2, sticky="w", pady=4)
         self.txt_s_to = ttk.Entry(adv_grid, width=32)
         self.txt_s_to.grid(row=1, column=3, sticky="we", padx=(6, 0), pady=4)
+        self.txt_s_to.bind("<KeyRelease>", self._on_single_criteria_changed)
 
         adv_grid.columnconfigure(1, weight=1)
         adv_grid.columnconfigure(3, weight=1)
@@ -2041,7 +2066,36 @@ class QLVBApp(tk.Tk):
         else:
             self.lbl_advanced_badge.config(text="Bộ lọc nâng cao: Trống", fg=self.COLOR_TEXT_MUTED)
 
+    def _get_current_single_criteria(self):
+        return (
+            self.txt_s_keyword.get().strip(),
+            self.txt_s_number.get().strip(),
+            self.txt_s_agency.get().strip(),
+            self.txt_s_from.get().strip(),
+            self.txt_s_to.get().strip(),
+        )
+
+    def _on_single_criteria_changed(self, event=None):
+        self._update_adv_badge()
+        if self._last_checked_criteria is None:
+            return
+        if self._get_current_single_criteria() == self._last_checked_criteria:
+            return
+        self._last_checked_criteria = None
+        self._last_checked_out_dir = ""
+        self._last_checked_report = None
+        self._single_check_seq += 1
+        if not (self.worker_thread and self.worker_thread.is_alive()):
+            if self._safe_is_logged_in():
+                self._set_single_step(2)
+            else:
+                self._set_single_step(1)
+
     def clear_search_fields(self):
+        self._last_checked_criteria = None
+        self._last_checked_out_dir = ""
+        self._last_checked_report = None
+        self._single_check_seq += 1
         self.txt_s_keyword.delete(0, "end")
         self.txt_s_number.delete(0, "end")
         self.txt_s_agency.delete(0, "end")
@@ -2053,6 +2107,10 @@ class QLVBApp(tk.Tk):
             self._set_single_step(2)
         else:
             self._set_single_step(1)
+        try:
+            self.txt_s_keyword.focus_set()
+        except Exception:
+            pass
 
     # -------------------------------------------------------------------------
     # TAB 2: QUÉT THEO DỰ ÁN EXCEL
@@ -2695,6 +2753,13 @@ class QLVBApp(tk.Tk):
         self.settings.setdefault("output", {})["base_dir"] = out_dir
         self._save_settings()
 
+        req_criteria = (kw, so_kh, agency, from_d, to_d)
+        self._single_check_seq += 1
+        req_seq = self._single_check_seq
+        self._last_checked_criteria = None
+        self._last_checked_out_dir = ""
+        self._last_checked_report = None
+
         resolved_agency = resolve_agency_for_search(agency)
         require_doc_date = self.settings.get("download", {}).get("require_doc_date", True)
 
@@ -2707,7 +2772,8 @@ class QLVBApp(tk.Tk):
         if so_kh: criteria_msg.append(f"Số='{so_kh}'")
         if resolved_agency: criteria_msg.append(f"Cơ quan='{resolved_agency}'")
         if from_d or to_d: criteria_msg.append(f"Thời gian='{from_d} -> {to_d}'")
-        self.log(f"\n[+] Đang tra cứu & đối chiếu: {', '.join(criteria_msg)} | Thư mục='{out_dir}'...", "info")
+        criteria_summary = ", ".join(criteria_msg)
+        self.log(f"\n[+] Đang tra cứu & đối chiếu: {criteria_summary} | Thư mục='{out_dir}'...", "info")
 
         def _check_bg():
             try:
@@ -2731,6 +2797,8 @@ class QLVBApp(tk.Tk):
                 in_tra_cuu, cnt, rows, truncated = self.browser_ctrl.check_tra_cuu_and_collect_rows(
                     kw=kw, so_kh=so_kh, co_quan=resolved_agency, from_d=from_d, to_d=to_d
                 )
+                if req_seq != self._single_check_seq:
+                    return
                 if not in_tra_cuu:
                     self.log("[!] CẢNH BÁO: Chưa tìm thấy form tra cứu văn bản.", "warning")
                     self.log("    -> Đang mở lại cửa sổ Pop-up để bạn kiểm tra trạng thái trên web.", "warning")
@@ -2754,6 +2822,8 @@ class QLVBApp(tk.Tk):
                     total_reported=cnt,
                     truncated=truncated
                 )
+                report["criteria"] = req_criteria
+                report["criteria_summary"] = criteria_summary
                 existing_cnt = report["existing_count"]
                 new_cnt = report["new_count"]
                 draft_cnt = report["skipped_draft_count"]
@@ -2778,11 +2848,20 @@ class QLVBApp(tk.Tk):
                     f"Đối chiếu xong: {new_cnt} văn bản mới chưa có | {existing_cnt} đã có trong thư mục.",
                     state="done"
                 )
-                self.after(0, lambda r=report: (
-                    self._set_single_step(3, extra_info=r),
+
+                def _apply_checked_ui(r=report, crit=req_criteria, folder=out_dir):
+                    if req_seq != self._single_check_seq:
+                        return
+                    self._last_checked_criteria = crit
+                    self._last_checked_out_dir = folder
+                    self._last_checked_report = r
+                    self._set_single_step(3, extra_info=r)
                     CrossCheckResultDialog(self, r)
-                ))
+
+                self.after(0, _apply_checked_ui)
             except Exception as e:
+                if req_seq != self._single_check_seq:
+                    return
                 self.log(f"[!] Lỗi khi đối chiếu văn bản: {e}", "error")
                 self.set_status(f"Lỗi đối chiếu: {e}", state="error")
                 self.after(0, lambda: self._set_single_step(2))
@@ -2803,6 +2882,21 @@ class QLVBApp(tk.Tk):
         if not kw and not so_kh and not agency and not (from_d or to_d):
             messagebox.showwarning("Cảnh báo", "Vui lòng nhập ít nhất một điều kiện tìm kiếm (Trích yếu, Số ký hiệu, Cơ quan ban hành, hoặc Thời gian).")
             return
+
+        cur_criteria = (kw, so_kh, agency, from_d, to_d)
+        if cur_criteria != self._last_checked_criteria or not out_dir:
+            proj_label = kw or so_kh or agency or "Tra cứu"
+            chosen_dir = filedialog.askdirectory(
+                title=f"Chọn thư mục lưu cho dự án mới ({proj_label[:50]})",
+                initialdir=out_dir if (out_dir and os.path.isdir(out_dir)) else None
+            )
+            if not chosen_dir:
+                return
+            out_dir = os.path.normpath(chosen_dir)
+            self.txt_s_out.delete(0, "end")
+            self.txt_s_out.insert(0, out_dir)
+            self.settings.setdefault("output", {})["base_dir"] = out_dir
+            self._save_settings()
 
         os.makedirs(out_dir, exist_ok=True)
         self.btn_s_start.config(state="disabled")

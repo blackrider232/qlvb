@@ -276,7 +276,7 @@
                             <span class="whitespace-nowrap">Nội dung / Trích yếu:</span>
                         </label>
                         <div class="lg:col-span-7">
-                            <input type="text" id="txtSingleKeyword" class="w-full border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 rounded-lg px-3 py-1.5 text-xs sm:text-sm outline-none focus:ring-2 focus:ring-blue-500 dark:text-white" placeholder="Nhập từ khóa trích yếu văn bản (VD: chấp thuận chủ trương đầu tư, Tây Hồ Tây...)" onkeypress="if(event.key==='Enter') window.triggerSingleCheckCount()">
+                            <input type="text" id="txtSingleKeyword" oninput="window.onSingleCriteriaChanged()" class="w-full border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-900 rounded-lg px-3 py-1.5 text-xs sm:text-sm outline-none focus:ring-2 focus:ring-blue-500 dark:text-white" placeholder="Nhập từ khóa trích yếu văn bản (VD: chấp thuận chủ trương đầu tư, Tây Hồ Tây...)" onkeypress="if(event.key==='Enter') window.triggerSingleCheckCount()">
                         </div>
                         <div class="lg:col-span-3 flex gap-1.5">
                             <button type="button" onclick="window.toggleSingleAdv()" id="btnToggleSingleAdv" class="flex-1 px-3 py-1.5 rounded-lg bg-blue-50 dark:bg-blue-950/60 hover:bg-blue-100 dark:hover:bg-blue-900 text-xs font-bold text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 transition flex items-center justify-center gap-1.5 whitespace-nowrap shadow-sm" title="Mở rộng tùy chọn tìm kiếm nâng cao & định dạng file">
@@ -323,11 +323,11 @@
                         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 bg-slate-50/80 dark:bg-slate-900/50 p-3 rounded-xl border border-slate-200 dark:border-slate-700">
                             <div>
                                 <label class="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">Số ký hiệu văn bản:</label>
-                                <input type="text" id="txtSingleNumber" oninput="window.updateSingleAdvBadge()" class="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 rounded-lg px-2.5 py-1.5 text-xs outline-none focus:ring-2 focus:ring-blue-500 dark:text-white" placeholder="VD: 123/QĐ-UBND">
+                                <input type="text" id="txtSingleNumber" oninput="window.onSingleCriteriaChanged()" class="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 rounded-lg px-2.5 py-1.5 text-xs outline-none focus:ring-2 focus:ring-blue-500 dark:text-white" placeholder="VD: 123/QĐ-UBND">
                             </div>
                             <div>
                                 <label class="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">Cơ quan ban hành:</label>
-                                <input type="text" id="txtSingleAgency" list="agencyList" oninput="window.updateSingleAdvBadge()" class="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 rounded-lg px-2.5 py-1.5 text-xs outline-none focus:ring-2 focus:ring-blue-500 dark:text-white" placeholder="Chọn hoặc nhập tên...">
+                                <input type="text" id="txtSingleAgency" list="agencyList" oninput="window.onSingleCriteriaChanged()" class="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 rounded-lg px-2.5 py-1.5 text-xs outline-none focus:ring-2 focus:ring-blue-500 dark:text-white" placeholder="Chọn hoặc nhập tên...">
                                 <datalist id="agencyList">
                                     <option value="Sở Xây dựng"></option>
                                     <option value="Sở Tài chính"></option>
@@ -350,11 +350,11 @@
                             </div>
                             <div>
                                 <label class="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">Từ ngày (dd/mm/yyyy):</label>
-                                <input type="text" id="txtSingleFrom" oninput="window.updateSingleAdvBadge()" class="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 rounded-lg px-2.5 py-1.5 text-xs outline-none focus:ring-2 focus:ring-blue-500 dark:text-white" placeholder="VD: 01/01/2026">
+                                <input type="text" id="txtSingleFrom" oninput="window.onSingleCriteriaChanged()" class="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 rounded-lg px-2.5 py-1.5 text-xs outline-none focus:ring-2 focus:ring-blue-500 dark:text-white" placeholder="VD: 01/01/2026">
                             </div>
                             <div>
                                 <label class="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">Đến ngày (dd/mm/yyyy):</label>
-                                <input type="text" id="txtSingleTo" oninput="window.updateSingleAdvBadge()" class="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 rounded-lg px-2.5 py-1.5 text-xs outline-none focus:ring-2 focus:ring-blue-500 dark:text-white" placeholder="VD: 31/12/2026">
+                                <input type="text" id="txtSingleTo" oninput="window.onSingleCriteriaChanged()" class="w-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 rounded-lg px-2.5 py-1.5 text-xs outline-none focus:ring-2 focus:ring-blue-500 dark:text-white" placeholder="VD: 31/12/2026">
                             </div>
                         </div>
 
@@ -1941,8 +1941,29 @@
 
                 // Cập nhật trạng thái và tiến trình dưới đáy
                 const st = data.state || {};
+                lastAgentSingleStep = st.single_step || 1;
+                lastAgentIsRunning = Boolean(st.is_running);
+                lastAgentSingleCriteria = st.single_criteria || null;
+
                 window.updateBottomStatusBar(st);
-                window.updateSingleStepperUI(st.single_step, st.single_count, st.is_running, st.single_crosscheck);
+                if (
+                    localCriteriaDirty &&
+                    !st.is_running &&
+                    st.single_step !== '2_checking' &&
+                    st.single_criteria &&
+                    !window.criteriaEquals(window.getSingleCriteria(), st.single_criteria)
+                ) {
+                    window.updateSingleStepperUI(2, 0, false, null);
+                } else {
+                    if (
+                        st.single_step === 1 ||
+                        st.single_step === 2 ||
+                        (st.single_criteria && window.criteriaEquals(window.getSingleCriteria(), st.single_criteria))
+                    ) {
+                        localCriteriaDirty = false;
+                    }
+                    window.updateSingleStepperUI(st.single_step, st.single_count, st.is_running, st.single_crosscheck);
+                }
                 window.updateBatchStepperUI(st.batch_step, st.batch_count, st.is_running);
 
                 // Cập nhật Log mới
@@ -2085,18 +2106,87 @@
             }
         };
 
-        window.clearSingleSearch = function() {
+        let lastCrossCheckReport = null;
+        let lastCrossCheckSig = '';
+        let crossCheckFilterMode = 'new';
+        let localCriteriaDirty = false;
+        let lastAgentSingleStep = 1;
+        let lastAgentIsRunning = false;
+        let lastAgentSingleCriteria = null;
+        let criteriaResetTimer = null;
+
+        window.getSingleCriteria = function() {
+            return {
+                keyword: (document.getElementById('txtSingleKeyword')?.value || '').trim(),
+                number: (document.getElementById('txtSingleNumber')?.value || '').trim(),
+                agency: (document.getElementById('txtSingleAgency')?.value || '').trim(),
+                from_date: (document.getElementById('txtSingleFrom')?.value || '').trim(),
+                to_date: (document.getElementById('txtSingleTo')?.value || '').trim()
+            };
+        };
+
+        window.criteriaEquals = function(a, b) {
+            if (!a || !b) return false;
+            return (
+                (a.keyword || '').trim() === (b.keyword || '').trim() &&
+                (a.number || '').trim() === (b.number || '').trim() &&
+                (a.agency || '').trim() === (b.agency || '').trim() &&
+                (a.from_date || '').trim() === (b.from_date || '').trim() &&
+                (a.to_date || '').trim() === (b.to_date || '').trim()
+            );
+        };
+
+        window.onSingleCriteriaChanged = function() {
+            window.updateSingleAdvBadge();
+            const baseline = (lastCrossCheckReport && lastCrossCheckReport.criteria) || lastAgentSingleCriteria;
+            if (!baseline) return;
+            if (window.criteriaEquals(window.getSingleCriteria(), baseline)) {
+                localCriteriaDirty = false;
+                return;
+            }
+            localCriteriaDirty = true;
+            lastCrossCheckReport = null;
+            lastCrossCheckSig = '';
+            const panel = document.getElementById('panelSingleCrossCheck');
+            if (panel) panel.classList.add('hidden');
+            if (!lastAgentIsRunning && lastAgentSingleStep !== '2_checking') {
+                if (lastAgentSingleStep === 3 || lastAgentSingleStep === '3_done') {
+                    window.updateSingleStepperUI(2, 0, false, null);
+                }
+            }
+            if (agentOnline && !lastAgentIsRunning) {
+                if (criteriaResetTimer) clearTimeout(criteriaResetTimer);
+                criteriaResetTimer = setTimeout(async () => {
+                    try {
+                        await callAgentApi('/api/single/reset', 'POST', { silent: true });
+                    } catch (e) {}
+                }, 250);
+            }
+        };
+
+        window.clearSingleSearch = async function() {
+            if (criteriaResetTimer) {
+                clearTimeout(criteriaResetTimer);
+                criteriaResetTimer = null;
+            }
             document.getElementById('txtSingleKeyword').value = '';
             document.getElementById('txtSingleNumber').value = '';
             document.getElementById('txtSingleAgency').value = '';
             document.getElementById('txtSingleFrom').value = '';
             document.getElementById('txtSingleTo').value = '';
             window.updateSingleAdvBadge();
+            localCriteriaDirty = false;
+            lastCrossCheckReport = null;
+            lastCrossCheckSig = '';
+            const panel = document.getElementById('panelSingleCrossCheck');
+            if (panel) panel.classList.add('hidden');
+            if (agentOnline) {
+                await callAgentApi('/api/single/reset', 'POST');
+                window.pollAgentStatus();
+            } else {
+                window.updateSingleStepperUI(1, 0, false, null);
+            }
         };
-
-        let lastCrossCheckReport = null;
-        let lastCrossCheckSig = '';
-        let crossCheckFilterMode = 'new';
 
         window.setCrossCheckFilter = function(mode) {
             crossCheckFilterMode = mode || 'new';
@@ -2114,7 +2204,7 @@
                 return;
             }
             lastCrossCheckReport = cc;
-            const sig = `${cc.checked_at || ''}|${cc.out_dir || ''}|${cc.new_count}|${cc.existing_count}|${crossCheckFilterMode}`;
+            const sig = `${cc.checked_at || ''}|${cc.criteria_summary || ''}|${cc.out_dir || ''}|${cc.new_count}|${cc.existing_count}|${crossCheckFilterMode}`;
             if (sig === lastCrossCheckSig) {
                 panel.classList.remove('hidden');
                 return;
@@ -2122,7 +2212,8 @@
             lastCrossCheckSig = sig;
             panel.classList.remove('hidden');
 
-            document.getElementById('lblCrossCheckFolder').innerText = `📁 Thư mục kiểm tra: ${cc.out_dir || ''}`;
+            const critPrefix = cc.criteria_summary ? `🔎 Tiêu chí: ${cc.criteria_summary}  |  ` : '';
+            document.getElementById('lblCrossCheckFolder').innerText = `${critPrefix}📁 Thư mục kiểm tra: ${cc.out_dir || ''}`;
             document.getElementById('kpiCcTotal').innerText = cc.total_reported || 0;
             document.getElementById('kpiCcExisting').innerText = cc.existing_count || 0;
             document.getElementById('kpiCcNew').innerText = cc.new_count || 0;
@@ -2305,13 +2396,7 @@
 
         window.triggerSingleCheckCount = async function() {
             if (!ensureAgentConnected()) return;
-            const payload = {
-                keyword: document.getElementById('txtSingleKeyword').value.trim(),
-                number: document.getElementById('txtSingleNumber').value.trim(),
-                agency: document.getElementById('txtSingleAgency').value.trim(),
-                from_date: document.getElementById('txtSingleFrom').value.trim(),
-                to_date: document.getElementById('txtSingleTo').value.trim()
-            };
+            const payload = window.getSingleCriteria();
             if (!payload.keyword && !payload.number && !payload.agency && !payload.from_date && !payload.to_date) {
                 return Swal.fire('Thiếu tiêu chí', 'Vui lòng nhập ít nhất một điều kiện tìm kiếm (Trích yếu, Số ký hiệu, Cơ quan, hoặc Thời gian).', 'warning');
             }
@@ -2320,6 +2405,11 @@
             if (!folderRes.ok || !folderRes.path) {
                 return;
             }
+            if (criteriaResetTimer) {
+                clearTimeout(criteriaResetTimer);
+                criteriaResetTimer = null;
+            }
+            localCriteriaDirty = false;
             document.getElementById('txtSingleOutDir').value = folderRes.path;
             payload.out_dir = folderRes.path;
             await callAgentApi('/api/single/check', 'POST', payload);
@@ -2328,27 +2418,40 @@
 
         window.triggerSingleDownload = async function() {
             if (!ensureAgentConnected()) return;
+            const criteria = window.getSingleCriteria();
+            if (!criteria.keyword && !criteria.number && !criteria.agency && !criteria.from_date && !criteria.to_date) {
+                return Swal.fire('Thiếu tiêu chí', 'Vui lòng nhập ít nhất một điều kiện tìm kiếm.', 'warning');
+            }
+            let outDir = document.getElementById('txtSingleOutDir').value.trim();
+            const checkedSameCriteria = Boolean(
+                lastCrossCheckReport &&
+                lastCrossCheckReport.criteria &&
+                window.criteriaEquals(criteria, lastCrossCheckReport.criteria)
+            );
+            if (!checkedSameCriteria || !outDir) {
+                const folderRes = await callAgentApi('/api/local/choose-folder', 'POST', { current_dir: outDir });
+                if (!folderRes.ok || !folderRes.path) {
+                    return;
+                }
+                outDir = folderRes.path;
+                document.getElementById('txtSingleOutDir').value = outDir;
+            }
+            localCriteriaDirty = false;
             const payload = {
-                keyword: document.getElementById('txtSingleKeyword').value.trim(),
-                number: document.getElementById('txtSingleNumber').value.trim(),
-                agency: document.getElementById('txtSingleAgency').value.trim(),
-                from_date: document.getElementById('txtSingleFrom').value.trim(),
-                to_date: document.getElementById('txtSingleTo').value.trim(),
-                out_dir: document.getElementById('txtSingleOutDir').value.trim(),
+                ...criteria,
+                out_dir: outDir,
                 naming_format: document.getElementById('cboSingleNaming').value,
                 use_ai: document.getElementById('chkSingleUseAi').checked
             };
-            if (!payload.keyword && !payload.number && !payload.agency && !payload.from_date && !payload.to_date) {
-                return Swal.fire('Thiếu tiêu chí', 'Vui lòng nhập ít nhất một điều kiện tìm kiếm.', 'warning');
-            }
             const res = await callAgentApi('/api/single/download', 'POST', payload);
             if (!res.ok) Swal.fire('Thông báo', res.message || res.error, 'warning');
             window.pollAgentStatus();
         };
 
         window.resetSingleFlow = async function() {
-            window.clearSingleSearch();
-            if (agentOnline) await callAgentApi('/api/single/reset', 'POST');
+            await window.clearSingleSearch();
+            const kwEl = document.getElementById('txtSingleKeyword');
+            if (kwEl) kwEl.focus();
         };
 
         window.triggerStopTask = async function() {
