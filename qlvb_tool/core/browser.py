@@ -1,7 +1,9 @@
 import os
 import sys
+import json
 import time
 import queue
+import tempfile
 import subprocess
 import threading
 from pathlib import Path
@@ -244,6 +246,145 @@ def find_browser_hwnds(
     return hwnds
 
 
+def find_auxiliary_browser_hwnds(
+    profile_dir: Optional[str] = None,
+    instance_tag: Optional[str] = None
+) -> List[int]:
+    """Tìm các cửa sổ popup/flyout phụ (Download bubble, Downloads Hub...) đang hiện thuộc riêng tiến trình QLVB."""
+    if not WINDOWS_API_AVAILABLE or not (profile_dir or instance_tag):
+        return []
+    target_pids = get_browser_pids(profile_dir, instance_tag=instance_tag)
+    if not target_pids:
+        return []
+
+    hwnds = []
+
+    def enum_proc(hwnd, lparam):
+        if not user32.IsWindow(hwnd) or not user32.IsWindowVisible(hwnd):
+            return True
+        cls = _get_window_class(hwnd)
+        if cls not in ("Chrome_WidgetWin_1", "Chrome_WidgetWin_2"):
+            return True
+        if _is_main_browser_window(hwnd):
+            return True
+        pid = wintypes.DWORD()
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+        if pid.value in target_pids:
+            hwnds.append(hwnd)
+        return True
+
+    cb = WNDENUMPROC(enum_proc)
+    user32.EnumWindows(cb, 0)
+    return hwnds
+
+
+def ensure_silent_download_preferences(profile_dir: str) -> bool:
+    """
+    Ép cấu hình Preferences cho Chrome/Edge trước khi mở trình duyệt:
+    - Tắt hỏi nơi lưu / nút xác nhận tải (Ask me what to do with each download)
+    - Tắt Download Bubble (Chrome) và Downloads Hub popup (Edge)
+    - Tắt SmartScreen/SafeBrowsing download warning và Quick View Office trên web
+    - Cấp sẵn quyền tải nhiều file tự động (automatic_downloads) cho QLVB Hà Nội
+    """
+    if not profile_dir:
+        return False
+    try:
+        prof_root = Path(profile_dir).expanduser().resolve()
+        prof_root.mkdir(parents=True, exist_ok=True)
+        default_dl_dir = str((Path(tempfile.gettempdir()) / "qlvb_browser_dl").resolve())
+        os.makedirs(default_dl_dir, exist_ok=True)
+
+        target_subdirs = [prof_root / "Default"]
+        for entry in prof_root.iterdir():
+            if entry.is_dir() and entry.name.startswith("Profile ") and entry not in target_subdirs:
+                target_subdirs.append(entry)
+
+        def _merge_dict(dst: dict, updates: dict):
+            for k, v in updates.items():
+                if isinstance(v, dict) and isinstance(dst.get(k), dict):
+                    _merge_dict(dst[k], v)
+                else:
+                    dst[k] = v
+
+        for sub in target_subdirs:
+            sub.mkdir(parents=True, exist_ok=True)
+            prefs_path = sub / "Preferences"
+            data = {}
+            if prefs_path.exists():
+                try:
+                    with open(prefs_path, "r", encoding="utf-8") as f:
+                        loaded = json.load(f)
+                        if isinstance(loaded, dict):
+                            data = loaded
+                except Exception:
+                    data = {}
+
+            updates = {
+                "download": {
+                    "prompt_for_download": False,
+                    "directory_upgrade": True,
+                    "open_pdf_in_system_reader": False,
+                    "bubble_enabled": False,
+                    "default_directory": default_dl_dir,
+                },
+                "download_bubble": {
+                    "partial_view_enabled": False,
+                },
+                "savefile": {
+                    "default_directory": default_dl_dir,
+                    "type": 0,
+                },
+                "browser": {
+                    "show_hub_popup_on_download_start": False,
+                },
+                "edge": {
+                    "quick_view_office_files_enabled": False,
+                },
+                "office": {
+                    "quick_view_enabled": False,
+                    "open_office_files_in_browser": False,
+                },
+                "plugins": {
+                    "always_open_pdf_externally": True,
+                },
+                "safebrowsing": {
+                    "enabled": False,
+                    "enhanced": False,
+                },
+                "background_mode": {
+                    "enabled": False,
+                },
+                "profile": {
+                    "default_content_setting_values": {
+                        "automatic_downloads": 1,
+                        "popups": 1,
+                    },
+                    "content_settings": {
+                        "exceptions": {
+                            "automatic_downloads": {
+                                "https://quanlyvanban.hanoi.gov.vn,*": {"last_modified": "0", "setting": 1},
+                                "[*.]hanoi.gov.vn,*": {"last_modified": "0", "setting": 1},
+                            },
+                            "popups": {
+                                "https://quanlyvanban.hanoi.gov.vn,*": {"last_modified": "0", "setting": 1},
+                                "[*.]hanoi.gov.vn,*": {"last_modified": "0", "setting": 1},
+                            },
+                        }
+                    },
+                },
+            }
+            _merge_dict(data, updates)
+
+            tmp_path = sub / f"Preferences.{os.getpid()}.qlvb_tmp"
+            with open(tmp_path, "w", encoding="utf-8") as f:
+                json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
+            os.replace(tmp_path, prefs_path)
+
+        return True
+    except Exception:
+        return False
+
+
 def center_and_popup_hwnds(hwnds: List[int], width: int = 560, height: int = 740):
     """Đặt vị trí cửa sổ Chrome chính về dạng pop-up ở giữa vùng làm việc và hiện trên Taskbar."""
     if not WINDOWS_API_AVAILABLE or not hwnds:
@@ -270,7 +411,7 @@ def center_and_popup_hwnds(hwnds: List[int], width: int = 560, height: int = 740
 
 
 def hide_browser_hwnds(hwnds: List[int]):
-    """Ẩn hoàn toàn cửa sổ Chrome khỏi màn hình, Taskbar và Alt+Tab."""
+    """Ẩn hoàn toàn cửa sổ Chrome/Edge (và popup phụ) khỏi màn hình, Taskbar và Alt+Tab."""
     if not WINDOWS_API_AVAILABLE or not hwnds:
         return
     for hwnd in hwnds:
@@ -285,11 +426,11 @@ def hide_browser_hwnds(hwnds: List[int]):
             user32.SetWindowPos(
                 hwnd,
                 0,
+                -32000,
+                -32000,
                 0,
                 0,
-                0,
-                0,
-                SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED | SWP_HIDEWINDOW
+                SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED | SWP_HIDEWINDOW
             )
             user32.ShowWindow(hwnd, SW_HIDE)
         except Exception:
@@ -337,7 +478,7 @@ class BrowserController:
         self._worker_thread.start()
 
     def _hide_guard_loop(self):
-        """Canh gác ngầm: tự động ẩn lại nếu Chrome mở popup/hiện icon dưới Taskbar khi is_hidden=True."""
+        """Canh gác ngầm: tự động ẩn lại nếu Chrome/Edge mở popup/Downloads Hub/hiện icon dưới Taskbar khi is_hidden=True."""
         while not self._stop_guard:
             self._hide_guard_event.wait(timeout=0.5)
             if self._stop_guard:
@@ -357,12 +498,16 @@ class BrowserController:
                                 or not (ex_style & WS_EX_TOOLWINDOW)
                             ):
                                 to_hide.append(hwnd)
+                        aux_hwnds = find_auxiliary_browser_hwnds(self.profile_dir, instance_tag=self._instance_tag)
+                        for aux_h in aux_hwnds:
+                            if aux_h not in to_hide:
+                                to_hide.append(aux_h)
                         if to_hide:
                             hide_browser_hwnds(to_hide)
                     except Exception:
                         pass
             if self.is_hidden:
-                time.sleep(0.4)
+                time.sleep(0.2)
 
     def _worker_loop(self):
         """Vòng lặp chuyên trách duy trì kết nối Playwright trên 1 thread duy nhất."""
@@ -451,7 +596,7 @@ class BrowserController:
         if not self.playwright:
             self.playwright = sync_playwright().start()
 
-        # Cấu hình cửa sổ Pop-up nhỏ gọn 560x740, không hiện thanh thông báo automation và không khôi phục session cũ
+        # Cấu hình cửa sổ Pop-up nhỏ gọn 560x740, không hiện thanh thông báo automation/download bubble và không khôi phục session cũ
         args = [
             "--window-size=560,740",
             "--disable-blink-features=AutomationControlled",
@@ -460,12 +605,21 @@ class BrowserController:
             "--hide-crash-restore-bubble",
             "--disable-session-crashed-bubble",
             "--no-restore-session-state",
+            "--disable-background-mode",
+            "--disable-popup-blocking",
+            "--safebrowsing-disable-download-protection",
+            "--safebrowsing-disable-auto-update",
+            "--disable-client-side-phishing-detection",
+            "--suppress-message-centers",
+            "--disable-features=InsecureDownloadWarnings,DownloadBubble,DownloadBubbleV2,msDownloadsHub,msEdgeDownloadsHub",
             QLVB_BROWSER_FLAG,
             f"--qlvb-instance={self._instance_tag}",
             "--disk-cache-size=52428800",
         ]
         if start_hidden:
             args.append("--window-position=-32000,-32000")
+
+        ensure_silent_download_preferences(self.profile_dir)
 
         channels = [self.channel]
         if self.channel == "chrome":
@@ -543,6 +697,22 @@ class BrowserController:
                     extra_p.close()
                 except Exception:
                     pass
+
+        # Cấp sẵn quyền tải nhiều file tự động qua CDP cho tên miền QLVB
+        try:
+            cdp = self.context.new_cdp_session(self.page)
+            try:
+                cdp.send("Browser.grantPermissions", {
+                    "origin": "https://quanlyvanban.hanoi.gov.vn",
+                    "permissions": ["automaticDownloads"]
+                })
+            finally:
+                try:
+                    cdp.detach()
+                except Exception:
+                    pass
+        except Exception:
+            pass
 
         if start_hidden:
             self.hide_browser()
@@ -757,16 +927,21 @@ class BrowserController:
                     cur_w = int(bounds.get("width") or 0)
                     cur_h = int(bounds.get("height") or 0)
                     if cur_w < 1100 or cur_h < 760:
+                        new_bounds = {
+                            "width": 1280,
+                            "height": 900,
+                        }
+                        if self.is_hidden:
+                            new_bounds["left"] = -32000
+                            new_bounds["top"] = -32000
                         cdp.send("Browser.setWindowBounds", {
                             "windowId": win_id,
-                            "bounds": {
-                                "width": 1280,
-                                "height": 900,
-                            }
+                            "bounds": new_bounds
                         })
                     if self.is_hidden:
                         hwnds = find_browser_hwnds(self.profile_dir, instance_tag=self._instance_tag, main_only=True)
-                        hide_browser_hwnds(hwnds)
+                        aux_hwnds = find_auxiliary_browser_hwnds(self.profile_dir, instance_tag=self._instance_tag)
+                        hide_browser_hwnds(hwnds + aux_hwnds)
                     return True
             finally:
                 try:
@@ -845,17 +1020,18 @@ class BrowserController:
             pass
 
     def hide_browser(self):
-        """Ẩn hoàn toàn cửa sổ Chrome vào tiến trình chạy ngầm."""
+        """Ẩn hoàn toàn cửa sổ Chrome/Edge và popup phụ vào tiến trình chạy ngầm."""
         with self._window_lock:
             self.is_hidden = True
             hwnds = find_browser_hwnds(self.profile_dir, instance_tag=self._instance_tag, main_only=True)
-            hide_browser_hwnds(hwnds)
+            aux_hwnds = find_auxiliary_browser_hwnds(self.profile_dir, instance_tag=self._instance_tag)
+            hide_browser_hwnds(hwnds + aux_hwnds)
             self._hide_guard_event.set()
         if not WINDOWS_API_AVAILABLE and sys.platform == "darwin":
             self._cdp_set_window_state("minimized")
 
     def show_browser(self, as_popup: bool = True):
-        """Hiển thị lại trình duyệt Chrome (dưới dạng Pop-up ở giữa màn hình)."""
+        """Hiển thị lại trình duyệt Chrome/Edge (dưới dạng Pop-up ở giữa màn hình)."""
         hwnds = []
         with self._window_lock:
             self._hide_guard_event.clear()
@@ -865,13 +1041,18 @@ class BrowserController:
                 center_and_popup_hwnds(hwnds, width=560, height=740)
             else:
                 if WINDOWS_API_AVAILABLE:
+                    wa_x, wa_y, wa_w, wa_h = _get_work_area()
+                    w = min(1280, max(800, int(wa_w * 0.9)))
+                    h = min(860, max(600, int(wa_h * 0.9)))
+                    x = wa_x + max(10, (wa_w - w) // 2)
+                    y = wa_y + max(10, (wa_h - h) // 2)
                     for hwnd in hwnds[:1]:
                         try:
                             if not user32.IsWindow(hwnd):
                                 continue
                             _restore_taskbar_style(hwnd)
                             user32.ShowWindow(hwnd, SW_RESTORE)
-                            user32.SetWindowPos(hwnd, 0, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED | SWP_SHOWWINDOW)
+                            user32.SetWindowPos(hwnd, 0, x, y, w, h, SWP_NOZORDER | SWP_FRAMECHANGED | SWP_SHOWWINDOW)
                             user32.ShowWindow(hwnd, SW_SHOW)
                             user32.SetForegroundWindow(hwnd)
                         except Exception:

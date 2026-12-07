@@ -688,7 +688,7 @@
                     <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                         <div class="space-y-1.5">
                             <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-blue-100 dark:bg-blue-950 text-blue-800 dark:text-blue-300 text-[11px] font-extrabold uppercase">
-                                <i class="fas fa-desktop"></i> Công cụ kết nối máy tính (Windows Portable .EXE — v2.3.0)
+                                <i class="fas fa-desktop"></i> Công cụ kết nối máy tính (Windows Portable .EXE — v2.3.1)
                             </div>
                             <h2 class="text-base sm:text-lg font-extrabold text-blue-900 dark:text-blue-300 uppercase">
                                 📥 Tải công cụ QLVB Local Agent (`QLVB_Web_Agent.exe`)
@@ -701,7 +701,7 @@
                         <div class="flex flex-col sm:flex-row lg:flex-col gap-2.5 shrink-0">
                             <a href="https://github.com/blackrider232/qlvb/releases/latest/download/QLVB_Web_Agent.exe" class="px-5 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs sm:text-sm shadow-lg hover:shadow-xl transition flex items-center justify-center gap-2.5">
                                 <i class="fas fa-download text-base"></i>
-                                <span>TẢI WINDOWS (.EXE — v2.3.0)</span>
+                                <span>TẢI WINDOWS (.EXE — v2.3.1)</span>
                             </a>
                             <div class="grid grid-cols-2 gap-2">
                                 <a href="https://github.com/blackrider232/qlvb/releases/latest/download/QLVB_Web_Agent_macOS_arm64.dmg" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 dark:bg-slate-700 dark:hover:bg-slate-600 text-white font-bold text-[11px] shadow transition flex items-center justify-center gap-1.5 text-center">
@@ -735,12 +735,13 @@
                         <span class="text-[11px] font-mono text-slate-500 dark:text-slate-400">Cổng kết nối mặc định: 127.0.0.1:8765</span>
                     </div>
 
-                    <!-- Điểm mới bản v2.3.0 -->
+                    <!-- Điểm mới bản v2.3.1 -->
                     <div class="mt-3 p-3.5 rounded-xl bg-blue-50/80 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 text-xs text-blue-950 dark:text-blue-200 space-y-1">
                         <div class="font-extrabold text-blue-900 dark:text-blue-300 flex items-center gap-1.5">
-                            <span>✨ Điểm mới trên QLVB Local Agent v2.3.0:</span>
+                            <span>✨ Điểm mới trên QLVB Local Agent v2.3.1:</span>
                         </div>
                         <ul class="list-disc pl-5 space-y-0.5 text-[11px] sm:text-xs text-slate-700 dark:text-slate-300">
+                            <li><b>Tải ngầm tự động hoàn toàn trên cả Google Chrome &amp; Microsoft Edge:</b> Khắc phục triệt để tình trạng nổi bảng đen Downloads Hub / Download Bubble và yêu cầu bấm nút Download thủ công khi tải nhiều tệp.</li>
                             <li><b>Bước 2 chọn thư mục &amp; đối chiếu chéo:</b> Cho phép chọn thư mục lưu ngay tại Bước 2, quét cả <code>index.db</code> lẫn tệp/thư mục thực tế để báo rõ danh sách văn bản <b>đã có (không tải lại)</b> và văn bản <b>mới chưa có</b>.</li>
                             <li><b>Đồng bộ khử trùng thông minh ở Bước 3:</b> Tự bỏ qua văn bản đã có trong thư mục (kể cả khi thư mục chưa có <code>index.db</code>) và tự động tải lại nếu tệp cũ trên ổ đĩa đã bị xóa.</li>
                             <li>Kế thừa toàn bộ cải tiến bản <code>v2.2.0</code>: lưu tạm ở <code>%TEMP%</code> tránh lỗi <code>MAX_PATH</code> trên Google Drive và chờ tải trọn bộ nhiều tệp nặng.</li>
@@ -948,7 +949,7 @@
                 <div class="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 space-y-3">
                     <div class="flex flex-col sm:flex-row items-center justify-between gap-3">
                         <div>
-                            <div class="font-extrabold text-emerald-900 dark:text-emerald-300 text-sm">Công cụ QLVB Local Agent v2.3.0 (Windows &amp; macOS)</div>
+                            <div class="font-extrabold text-emerald-900 dark:text-emerald-300 text-sm">Công cụ QLVB Local Agent v2.3.1 (Windows &amp; macOS)</div>
                             <div class="text-xs text-emerald-700 dark:text-emerald-400 mt-0.5">Bản chạy độc lập <code>.exe</code> / <code>.dmg</code> — Không cần cài đặt Python</div>
                         </div>
                         <a href="https://github.com/blackrider232/qlvb/releases/latest/download/QLVB_Web_Agent.exe" class="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs shadow-md transition flex items-center justify-center gap-2 shrink-0">
@@ -1912,14 +1913,14 @@
                 const gDot = document.getElementById('guideStatusDot');
                 const gTxt = document.getElementById('guideStatusText');
                 const agentVer = String(data.version || '').trim();
-                const isLatestAgent = agentVer.startsWith('2.3');
+                const isLatestAgent = agentVer.startsWith('2.3.1');
                 if (gBox && gDot && gTxt) {
                     gBox.className = 'mt-4 p-3.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 flex flex-wrap items-center justify-between gap-2 text-xs';
                     gDot.className = 'w-3 h-3 rounded-full bg-emerald-500';
                     gTxt.className = 'font-bold text-emerald-900 dark:text-emerald-200';
                     gTxt.innerText = isLatestAgent
-                        ? '🟢 Đã kết nối thành công với QLVB_Web_Agent.exe (v2.3.0) trên máy tính này! Bạn có thể tra cứu và tải văn bản ngay.'
-                        : `🟢 Đã kết nối QLVB_Web_Agent.exe (${agentVer || 'bản cũ'}) — Đã có bản v2.3.0 mới, hãy tải lại file .exe ở trên để nâng cấp.`;
+                        ? '🟢 Đã kết nối thành công với QLVB_Web_Agent.exe (v2.3.1) trên máy tính này! Bạn có thể tra cứu và tải văn bản ngay.'
+                        : `🟢 Đã kết nối QLVB_Web_Agent.exe (${agentVer || 'bản cũ'}) — Đã có bản v2.3.1 mới, hãy tải lại file .exe ở trên để nâng cấp.`;
                 }
 
                 // Cập nhật trạng thái trình duyệt QLVB (nếu có phần tử hiển thị)

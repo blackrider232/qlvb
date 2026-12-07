@@ -1,5 +1,8 @@
 import os
 import sys
+import json
+import shutil
+import tempfile
 import unittest
 from unittest.mock import MagicMock, patch
 
@@ -12,6 +15,8 @@ from core.browser import (
     BrowserController,
     get_browser_pids,
     find_browser_hwnds,
+    find_auxiliary_browser_hwnds,
+    ensure_silent_download_preferences,
     center_and_popup_hwnds,
     hide_browser_hwnds,
     _is_main_browser_window,
@@ -329,6 +334,107 @@ class TestBrowserPopupAndHide(unittest.TestCase):
             t1.join(timeout=3.0)
         finally:
             ctrl.close()
+
+    def test_ensure_silent_download_preferences_merges_chrome_and_edge_keys(self):
+        """Phải ghi cấu hình tắt prompt/hub/QuickView/SafeBrowsing cho Default & Profile 1 mà vẫn giữ nguyên các khóa khác."""
+        tmp_prof = tempfile.mkdtemp(prefix="qlvb_prefs_")
+        try:
+            default_dir = os.path.join(tmp_prof, "Default")
+            profile1_dir = os.path.join(tmp_prof, "Profile 1")
+            os.makedirs(default_dir, exist_ok=True)
+            os.makedirs(profile1_dir, exist_ok=True)
+
+            with open(os.path.join(default_dir, "Preferences"), "w", encoding="utf-8") as f:
+                json.dump({
+                    "intl": {"accept_languages": "vi,en"},
+                    "browser": {"show_toolbar": True},
+                    "profile": {"name": "QLVB", "default_content_setting_values": {"notifications": 2}},
+                }, f)
+
+            ok = ensure_silent_download_preferences(tmp_prof)
+            self.assertTrue(ok)
+
+            for sub in (default_dir, profile1_dir):
+                with open(os.path.join(sub, "Preferences"), "r", encoding="utf-8") as f:
+                    prefs = json.load(f)
+                self.assertFalse(prefs["download"]["prompt_for_download"])
+                self.assertFalse(prefs["download"]["bubble_enabled"])
+                self.assertFalse(prefs["download_bubble"]["partial_view_enabled"])
+                self.assertFalse(prefs["browser"]["show_hub_popup_on_download_start"])
+                self.assertFalse(prefs["edge"]["quick_view_office_files_enabled"])
+                self.assertTrue(prefs["plugins"]["always_open_pdf_externally"])
+                self.assertFalse(prefs["safebrowsing"]["enabled"])
+                self.assertEqual(prefs["profile"]["default_content_setting_values"]["automatic_downloads"], 1)
+
+            with open(os.path.join(default_dir, "Preferences"), "r", encoding="utf-8") as f:
+                default_prefs = json.load(f)
+            self.assertEqual(default_prefs["intl"]["accept_languages"], "vi,en")
+            self.assertTrue(default_prefs["browser"]["show_toolbar"])
+            self.assertEqual(default_prefs["profile"]["default_content_setting_values"]["notifications"], 2)
+        finally:
+            shutil.rmtree(tmp_prof, ignore_errors=True)
+
+    def test_find_auxiliary_browser_hwnds_safety(self):
+        """find_auxiliary_browser_hwnds phải trả về [] khi không khớp PID, và chỉ bắt popup phụ hiển thị đúng PID."""
+        self.assertEqual(find_auxiliary_browser_hwnds("/nonexistent_qlvb_prof", instance_tag="no_tag"), [])
+
+        if not WINDOWS_API_AVAILABLE:
+            self.skipTest("Không khả dụng trên hệ điều hành khác Windows")
+
+        # Giả lập 4 cửa sổ:
+        # 201: main window (bỏ qua)
+        # 202: Chrome_WidgetWin_0 nội bộ (bỏ qua)
+        # 203: Chrome_WidgetWin_1 popup phụ visible thuộc PID 5555 (phải bắt)
+        # 204: Chrome_WidgetWin_1 popup thuộc PID khác 9999 (bỏ qua)
+        pid_map = {201: 5555, 202: 5555, 203: 5555, 204: 9999}
+        cls_map = {
+            201: "Chrome_WidgetWin_1",
+            202: "Chrome_WidgetWin_0",
+            203: "Chrome_WidgetWin_1",
+            204: "Chrome_WidgetWin_1",
+        }
+
+        def _fake_enum(cb, _lparam):
+            for h in (201, 202, 203, 204):
+                cb(h, 0)
+            return 1
+
+        def _fake_get_pid(hwnd, ptr):
+            # ctypes.byref(pid) -> ptr._obj holds wintypes.DWORD
+            ptr._obj.value = pid_map.get(hwnd, 0)
+            return 1
+
+        with patch.object(browser_mod, "get_browser_pids", return_value={5555}), \
+             patch.object(browser_mod.user32, "EnumWindows", side_effect=_fake_enum), \
+             patch.object(browser_mod.user32, "IsWindow", return_value=1), \
+             patch.object(browser_mod.user32, "IsWindowVisible", return_value=1), \
+             patch.object(browser_mod, "_get_window_class", side_effect=lambda h: cls_map[h]), \
+             patch.object(browser_mod, "_is_main_browser_window", side_effect=lambda h: h == 201), \
+             patch.object(browser_mod.user32, "GetWindowThreadProcessId", side_effect=_fake_get_pid):
+            found = find_auxiliary_browser_hwnds("~/.qlvb_project_profile", instance_tag="tag_5555")
+            self.assertEqual(found, [203])
+
+    def test_hide_browser_hwnds_moves_offscreen(self):
+        """hide_browser_hwnds phải đẩy cửa sổ ra ngoài màn hình (-32000, -32000) và không đặt cờ SWP_NOMOVE."""
+        if not WINDOWS_API_AVAILABLE:
+            self.skipTest("Không khả dụng trên hệ điều hành khác Windows")
+
+        with patch.object(browser_mod.user32, "IsWindow", return_value=1), \
+             patch.object(browser_mod.user32, "ShowWindow") as mock_show, \
+             patch.object(browser_mod, "_get_window_exstyle", return_value=browser_mod.WS_EX_APPWINDOW), \
+             patch.object(browser_mod, "_set_window_exstyle") as mock_set_ex, \
+             patch.object(browser_mod.user32, "SetWindowPos") as mock_setpos:
+            hide_browser_hwnds([301])
+            self.assertTrue(mock_show.called)
+            mock_set_ex.assert_called_once()
+            mock_setpos.assert_called_once()
+            args = mock_setpos.call_args.args
+            self.assertEqual(args[0], 301)
+            self.assertEqual(args[2], -32000)
+            self.assertEqual(args[3], -32000)
+            flags = args[6]
+            self.assertEqual(flags & browser_mod.SWP_NOMOVE, 0)
+            self.assertNotEqual(flags & browser_mod.SWP_HIDEWINDOW, 0)
 
 
 if __name__ == "__main__":

@@ -1,8 +1,8 @@
 # UTF-8
 VSVersionInfo(
   ffi=FixedFileInfo(
-    filevers=(2, 3, 0, 0),
-    prodvers=(2, 3, 0, 0),
+    filevers=(2, 3, 1, 0),
+    prodvers=(2, 3, 1, 0),
     mask=0x3F,
     flags=0x0,
     OS=0x40004,
@@ -18,12 +18,12 @@ VSVersionInfo(
           [
             StringStruct('CompanyName', 'Trung tâm Xúc tiến đầu tư và Hỗ trợ doanh nghiệp Hà Nội (SCE)'),
             StringStruct('FileDescription', 'QLVB Local Agent - Cầu nối Web App Quản lý & Tải Văn bản Hà Nội (SCE)'),
-            StringStruct('FileVersion', '2.3.0.0'),
+            StringStruct('FileVersion', '2.3.1.0'),
             StringStruct('InternalName', 'QLVB_Web_Agent'),
             StringStruct('LegalCopyright', '© 2026 Trung tâm Xúc tiến đầu tư và Hỗ trợ doanh nghiệp Hà Nội (SCE)'),
             StringStruct('OriginalFilename', 'QLVB_Web_Agent.exe'),
             StringStruct('ProductName', 'QLVB Web Agent - SCE'),
-            StringStruct('ProductVersion', '2.3.0.0'),
+            StringStruct('ProductVersion', '2.3.1.0'),
           ]
         )
       ]

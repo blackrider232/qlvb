@@ -518,7 +518,7 @@ class QLVBWebAgentState:
         return {
             "ok": True,
             "agent_online": True,
-            "version": "2.3.0-web",
+            "version": "2.3.1-web",
             "browser": self.get_browser_info(),
             "ai_badge": {
                 "state": self.ai_badge_state,
