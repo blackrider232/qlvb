@@ -1,0 +1,35 @@
+================================================================================
+         HƯỚNG DẪN CÀI ĐẶT & SỬ DỤNG PHẦN MỀM QLVB TRÊN MACOS (SCE)
+================================================================================
+
+1. CÀI ĐẶT TỪ FILE .DMG
+--------------------------------------------------------------------------------
+- Bấm đúp để mở file .dmg vừa tải về.
+- Kéo biểu tượng ứng dụng (.app) thả vào thư mục Applications (Ứng dụng).
+- Yêu cầu máy Mac đã cài trình duyệt Google Chrome (trong /Applications/Google Chrome.app).
+
+2. CHO PHÉP CHẠY LẦN ĐẦU (VƯỢT CẢNH BÁO GATEKEEPER CỦA APPLE)
+--------------------------------------------------------------------------------
+Do phần mềm nội bộ chưa đăng ký chữ ký Apple Developer trả phí, lần mở đầu tiên
+macOS có thể báo "cannot be opened because the developer cannot be verified" hoặc
+"unidentified developer". Hãy thực hiện theo 1 trong 2 cách sau:
+
+- Cách 1 (Qua Cài đặt hệ thống — Khuyên dùng):
+  1. Bấm mở ứng dụng lần đầu, nếu hiện cảnh báo thì bấm Cancel / Done.
+  2. Mở System Settings (Cài đặt hệ thống) -> Privacy & Security (Quyền riêng tư & Bảo mật).
+  3. Cuộn xuống mục Security -> bấm nút "Open Anyway" (Vẫn mở) -> nhập mật khẩu máy.
+
+- Cách 2 (Qua Terminal — Nhanh trong 1 giây):
+  Mở ứng dụng Terminal và chạy lệnh tương ứng với ứng dụng bạn cài:
+  + Đối với bản Desktop:
+    xattr -cr "/Applications/QLVB_HaNoi.app"
+  + Đối với bản Web Agent:
+    xattr -cr "/Applications/QLVB_Web_Agent.app"
+
+3. VỊ TRÍ LƯU CẤU HÌNH, LOG & THƯ MỤC TẢI MẶC ĐỊNH TRÊN MACOS
+--------------------------------------------------------------------------------
+- Cấu hình & Nhật ký chạy (qlvb_debug.log):
+  + Bản Desktop:   ~/Library/Application Support/QLVB_SCE_Desktop/
+  + Bản Web Agent: ~/Library/Application Support/QLVB_SCE_WebAgent/
+- Thư mục tải văn bản mặc định: ~/Downloads/QLVB_Downloads
+================================================================================

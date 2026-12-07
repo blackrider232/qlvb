@@ -1,0 +1,12 @@
+﻿__pycache__/
+*.pyc
+build/
+dist/
+release/
+downloads/
+*.log
+*.db
+*.spec
+*.dmg
+*.exe
+*.zip

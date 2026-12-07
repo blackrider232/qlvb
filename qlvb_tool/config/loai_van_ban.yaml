@@ -1,0 +1,374 @@
+# ==============================================================================
+# TỪ ĐIỂN VÀ QUY TẮC NHẬN DIỆN THỂ LOẠI VĂN BẢN
+# Chuẩn hóa theo Nghị định 30/2020/NĐ-CP & Hệ thống Quản lý Văn bản Hà Nội
+# Tự động nhận diện từ:
+# 1. Tiêu đề in hoa trang 1 file PDF (First-page Header Detection)
+# 2. Cấu trúc văn bản (Trích yếu V/v, Đơn vị trình, Nơi nhận Kính gửi)
+# 3. Ký hiệu trên số văn bản (/BC-, /QĐ-, /TTr-, /TB-, /KH-, /CV-...)
+# 4. Trích yếu và tên file đính kèm
+# ==============================================================================
+
+types:
+  # ----------------------------------------------------------------------------
+  # 1. VĂN BẢN NỘI BỘ, TRÌNH DUYỆT & ĐÍNH KÈM
+  # ----------------------------------------------------------------------------
+  "Phiếu trình":
+    description: "Phiếu trình giải quyết công việc nội bộ trình Lãnh đạo Ban Giám đốc Sở / UBND"
+    pdf_headers:
+      - "PHIẾU TRÌNH GIẢI QUYẾT CÔNG VIỆC"
+      - "PHIẾU TRÌNH XỬ LÝ CÔNG VIỆC"
+      - "PHIẾU TRÌNH VĂN PHÒNG"
+      - "MẪU PHIẾU TRÌNH GIẢI QUYẾT CÔNG VIỆC"
+      - "PHIẾU TRÌNH"
+    pdf_markers:
+      - "ĐƠN VỊ TRÌNH"
+      - "Trích yếu hồ sơ/Nội dung công việc"
+      - "Thẩm quyền giải quyết"
+      - "Ý kiến của đơn vị trình"
+      - "Ý kiến chỉ đạo của Lãnh đạo Sở"
+      - "Ý kiến của Phòng"
+      - "Kính gửi: Giám đốc"
+      - "Kính gửi: Phó Giám đốc"
+    patterns:
+      - "phiếu trình"
+      - "phieu trinh"
+      - "phieutrinh"
+      - "/pt-"
+      - "/ptr-"
+      - "phiếu xin ý kiến"
+      - "phiếu chuyển"
+      - "phiếu xử lý"
+    is_attachment: true
+    score_penalty: 50
+
+  "Dự thảo":
+    description: "Văn bản dự thảo chưa ban hành chính thức (chưa có số hiệu hoặc ngày tháng)"
+    pdf_headers:
+      - "DỰ THẢO"
+      - "DỰ THẢO QUYẾT ĐỊNH"
+      - "DỰ THẢO CÔNG VĂN"
+      - "DỰ THẢO KẾ HOẠCH"
+      - "DỰ THẢO TỜ TRÌNH"
+      - "DỰ THẢO THÔNG BÁO"
+      - "DỰ THẢO QUY ĐỊNH"
+    patterns:
+      - "dự thảo"
+      - "du thao"
+      - "duthao"
+    is_attachment: true
+    score_penalty: 40
+
+  "Phụ lục":
+    description: "Bảng biểu, phụ lục đính kèm theo văn bản chính"
+    pdf_headers:
+      - "PHỤ LỤC"
+      - "PHỤ LỤC 1"
+      - "PHỤ LỤC 2"
+      - "PHỤ LỤC 3"
+      - "PHỤ LỤC 4"
+      - "PHỤ LỤC 5"
+      - "PHỤ LỤC KÈM THEO"
+      - "BẢNG PHỤ LỤC"
+    patterns:
+      - "phụ lục"
+      - "phu luc"
+      - "bảng phụ lục"
+      - "kèm theo phụ lục"
+      - "_pl"
+      - "-pl"
+    is_attachment: true
+    score_penalty: 40
+
+  # ----------------------------------------------------------------------------
+  # 2. CÁC THỂ LOẠI VĂN BẢN CHÍNH THỨC (THEO NGHỊ ĐỊNH 30/2020/NĐ-CP)
+  # ----------------------------------------------------------------------------
+  "Báo cáo":
+    description: "Báo cáo thẩm định, kết quả, tổng kết, sơ kết, chuyên đề"
+    pdf_headers:
+      - "BÁO CÁO THẨM ĐỊNH"
+      - "BÁO CÁO KẾT QUẢ"
+      - "BÁO CÁO TỔNG KẾT"
+      - "BÁO CÁO SƠ KẾT"
+      - "BÁO CÁO ĐÁNH GIÁ"
+      - "BÁO CÁO TIẾN ĐỘ"
+      - "BÁO CÁO"
+    pdf_markers:
+      - "Kính gửi: - Ủy ban nhân dân"
+      - "Kính gửi: Ủy ban nhân dân"
+      - "Kính gửi: Chủ tịch Ủy ban nhân dân"
+      - "Trên cơ sở Tờ trình"
+      - "Kết quả thực hiện"
+    patterns:
+      - "báo cáo"
+      - "bao cao"
+      - "/bc-"
+    is_attachment: false
+
+  "Công văn":
+    description: "Công văn hành chính trao đổi công việc (đặc trưng: trích yếu 'V/v ...' dưới số ký hiệu, không có tiêu đề in hoa tên loại ở giữa trang)"
+    pdf_markers:
+      - "V/v "
+      - "V/v:"
+      - "Kính gửi:"
+    patterns:
+      - "công văn"
+      - "cong van"
+      - "/cv-"
+      - "/ubnd-"
+      - "/stc-"
+      - "/skhđt-"
+      - "/sxd-"
+      - "/snnmt-"
+      - "/sct-"
+      - "/mttq-"
+      - "/vp-"
+    is_attachment: false
+
+  "Quyết định":
+    description: "Quyết định hành chính / cá biệt của UBND hoặc Giám đốc Sở"
+    pdf_headers:
+      - "QUYẾT ĐỊNH"
+    patterns:
+      - "quyết định"
+      - "quyet dinh"
+      - "/qđ-"
+      - "/qd-"
+    is_attachment: false
+
+  "Tờ trình":
+    description: "Tờ trình cấp có thẩm quyền phê duyệt"
+    pdf_headers:
+      - "TỜ TRÌNH"
+    patterns:
+      - "tờ trình"
+      - "to trinh"
+      - "/ttr-"
+    is_attachment: false
+
+  "Thông báo":
+    description: "Thông báo kết luận cuộc họp, ý kiến chỉ đạo, phân công"
+    pdf_headers:
+      - "THÔNG BÁO"
+      - "THÔNG BÁO KẾT LUẬN"
+    patterns:
+      - "thông báo"
+      - "thong bao"
+      - "/tb-"
+    is_attachment: false
+
+  "Kế hoạch":
+    description: "Kế hoạch công tác, kế hoạch triển khai thực hiện nhiệm vụ / dự án"
+    pdf_headers:
+      - "KẾ HOẠCH"
+    patterns:
+      - "kế hoạch"
+      - "ke hoach"
+      - "/kh-"
+    is_attachment: false
+
+  "Kết luận":
+    description: "Kết luận cuộc họp, kết luận thanh tra, kiểm tra"
+    pdf_headers:
+      - "KẾT LUẬN"
+    patterns:
+      - "kết luận"
+      - "ket luan"
+      - "/kl-"
+    is_attachment: false
+
+  "Giấy mời":
+    description: "Giấy mời họp, làm việc, hội nghị"
+    pdf_headers:
+      - "GIẤY MỜI"
+    patterns:
+      - "giấy mời"
+      - "giay moi"
+      - "/gm-"
+    is_attachment: false
+
+  "Biên bản":
+    description: "Biên bản cuộc họp, làm việc, nghiệm thu, bàn giao"
+    pdf_headers:
+      - "BIÊN BẢN"
+    patterns:
+      - "biên bản"
+      - "bien ban"
+      - "/bb-"
+    is_attachment: false
+
+  "Nghị quyết":
+    description: "Nghị quyết Hội đồng nhân dân / Ban cán sự đảng"
+    pdf_headers:
+      - "NGHỊ QUYẾT"
+    patterns:
+      - "nghị quyết"
+      - "nghi quyet"
+      - "/nq-"
+    is_attachment: false
+
+  "Chỉ thị":
+    description: "Chỉ thị của Chủ tịch UBND Thành phố"
+    pdf_headers:
+      - "CHỈ THỊ"
+    patterns:
+      - "chỉ thị"
+      - "chi thi"
+      - "/ct-"
+    is_attachment: false
+
+  "Quy định":
+    description: "Quy định ban hành kèm theo Quyết định"
+    pdf_headers:
+      - "QUY ĐỊNH"
+    patterns:
+      - "quy định"
+      - "quy dinh"
+      - "/qđy-"
+    is_attachment: false
+
+  "Quy chế":
+    description: "Quy chế làm việc, quy chế phối hợp công tác"
+    pdf_headers:
+      - "QUY CHẾ"
+    patterns:
+      - "quy chế"
+      - "quy che"
+      - "/qc-"
+    is_attachment: false
+
+  "Hướng dẫn":
+    description: "Văn bản hướng dẫn chuyên môn, nghiệp vụ"
+    pdf_headers:
+      - "HƯỚNG DẪN"
+    patterns:
+      - "hướng dẫn"
+      - "huong dan"
+      - "/hd-"
+    is_attachment: false
+
+  "Chương trình":
+    description: "Chương trình công tác, chương trình hành động, xúc tiến"
+    pdf_headers:
+      - "CHƯƠNG TRÌNH"
+    patterns:
+      - "chương trình"
+      - "chuong trinh"
+      - "/ctr-"
+    is_attachment: false
+
+  "Phương án":
+    description: "Phương án bồi thường, hỗ trợ, tái định cư, phương án bảo đảm"
+    pdf_headers:
+      - "PHƯƠNG ÁN"
+    patterns:
+      - "phương án"
+      - "phuong an"
+      - "/pa-"
+    is_attachment: false
+
+  "Đề án":
+    description: "Đề án nghiên cứu, thành lập, đầu tư"
+    pdf_headers:
+      - "ĐỀ ÁN"
+    patterns:
+      - "đề án"
+      - "de an"
+      - "/đa-"
+      - "/da-"
+    is_attachment: false
+
+  "Dự án":
+    description: "Hồ sơ dự án, thuyết minh dự án"
+    pdf_headers:
+      - "DỰ ÁN"
+    patterns:
+      - "dự án"
+      - "du an"
+    is_attachment: false
+
+  "Hợp đồng":
+    description: "Hợp đồng kinh tế, gói thầu, tư vấn, xây lắp"
+    pdf_headers:
+      - "HỢP ĐỒNG"
+    patterns:
+      - "hợp đồng"
+      - "hop dong"
+      - "/hđ-"
+      - "/hd-"
+    is_attachment: false
+
+  "Biên bản ghi nhớ":
+    description: "Bản ghi nhớ hợp tác (MOU)"
+    pdf_headers:
+      - "BẢN GHI NHỚ"
+      - "BIÊN BẢN GHI NHỚ"
+    patterns:
+      - "bản ghi nhớ"
+      - "biên bản ghi nhớ"
+      - "ghi nhớ"
+      - "/bgn-"
+    is_attachment: false
+
+  "Bản thỏa thuận":
+    description: "Bản thỏa thuận hợp tác, nguyên tắc"
+    pdf_headers:
+      - "BẢN THỎA THUẬN"
+    patterns:
+      - "bản thỏa thuận"
+      - "thỏa thuận"
+      - "/btt-"
+    is_attachment: false
+
+  "Giấy ủy quyền":
+    description: "Giấy ủy quyền giải quyết công việc"
+    pdf_headers:
+      - "GIẤY ỦY QUYỀN"
+    patterns:
+      - "giấy ủy quyền"
+      - "ủy quyền"
+      - "/guq-"
+    is_attachment: false
+
+  "Giấy giới thiệu":
+    description: "Giấy giới thiệu cán bộ, công chức liên hệ công tác"
+    pdf_headers:
+      - "GIẤY GIỚI THIỆU"
+    patterns:
+      - "giấy giới thiệu"
+      - "/ggt-"
+    is_attachment: false
+
+  "Phiếu chuyển":
+    description: "Phiếu chuyển hồ sơ, tài liệu, văn bản giữa các đơn vị"
+    pdf_headers:
+      - "PHIẾU CHUYỂN"
+    patterns:
+      - "phiếu chuyển"
+      - "phieu chuyen"
+      - "/pc-"
+    is_attachment: true
+
+  "Phiếu gửi":
+    description: "Phiếu gửi tài liệu kèm theo"
+    pdf_headers:
+      - "PHIẾU GỬI"
+    patterns:
+      - "phiếu gửi"
+      - "phieu gui"
+      - "/pg-"
+    is_attachment: true
+
+  "Công điện":
+    description: "Công điện khẩn của Chủ tịch UBND hoặc Thủ trưởng cơ quan"
+    pdf_headers:
+      - "CÔNG ĐIỆN"
+      - "CÔNG ĐIỆN HỎA TỐC"
+    patterns:
+      - "công điện"
+      - "cong dien"
+      - "/cđ-"
+      - "/cd-"
+    is_attachment: false
+
+# Mặc định nếu không nhận dạng được loại nào:
+default_type: "Công văn"

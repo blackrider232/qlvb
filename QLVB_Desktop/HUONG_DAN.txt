@@ -1,0 +1,158 @@
+================================================================================
+          HƯỚNG DẪN SỬ DỤNG CÁC TÍNH NĂNG PHẦN MỀM QUẢN LÝ & TẢI VĂN BẢN (QLVB)
+================================================================================
+
+Phần mềm hỗ trợ cán bộ, chuyên viên tra cứu nhanh, tải và tự động tổ chức hồ sơ văn bản
+từ Hệ thống Quản lý văn bản điều hành thành phố Hà Nội (quanlyvanban.hanoi.gov.vn).
+
+
+--------------------------------------------------------------------------------
+0. LƯU Ý QUAN TRỌNG KHI CHẠY PHẦN MỀM LẦN ĐẦU (WINDOWS SMARTSCREEN)
+--------------------------------------------------------------------------------
+Đây là phần mềm nội bộ do Trung tâm Xúc tiến đầu tư và Hỗ trợ doanh nghiệp Hà Nội (SCE)
+xây dựng, không sử dụng chữ ký số thương mại nên khi tải từ mạng / Zalo / Email về
+máy tính lần đầu, Windows có thể hiển thị màn hình cảnh báo màu xanh:
+"Windows protected your PC" (Windows Defender SmartScreen).
+
+Đây là cảnh báo bình thường của Windows đối với file .exe chưa đăng ký chứng thư
+thương mại. Bạn mở phần mềm an toàn trong 2 giây theo một trong hai cách sau:
+
+- Cách 1 (tại màn hình cảnh báo của Windows):
+  Bấm vào dòng chữ "More info" (Thông tin thêm) -> bấm nút "Run anyway" (Vẫn chạy).
+  (Chỉ cần thực hiện 1 lần đầu tiên; các lần sau phần mềm sẽ mở thẳng bình thường.)
+
+- Cách 2 (bỏ chặn trước khi giải nén file ZIP):
+  Chuột phải vào file QLVB_HaNoi_Portable.zip -> chọn "Properties" (Thuộc tính)
+  -> tích chọn ô "Unblock" (Bỏ chặn) ở góc dưới bên phải -> bấm "OK",
+  sau đó mới giải nén và chạy file QLVB_HaNoi.exe.
+
+
+--------------------------------------------------------------------------------
+1. BƯỚC KHỞI ĐẦU: ĐĂNG NHẬP VÀO HỆ THỐNG
+--------------------------------------------------------------------------------
+- Bấm nút "1. Mở Trình duyệt & Đăng nhập":
+  + Một cửa sổ trình duyệt (Chrome hoặc Edge) sẽ hiện lên dưới dạng pop-up.
+  + Bạn nhập tài khoản và mật khẩu QLVB cá nhân để đăng nhập bình thường.
+  + Sau khi đăng nhập thành công, cửa sổ trình duyệt sẽ TỰ ĐỘNG ẨN HOÀN TOÀN
+    vào chạy ngầm bên dưới, giúp bạn thao tác hoàn toàn trên giao diện phần mềm.
+- Xử lý khi phiên làm việc hết hạn:
+  + Nếu tài khoản bị đăng xuất sau một thời gian, phần mềm sẽ tự động bật lại
+    cửa sổ pop-up để bạn đăng nhập tiếp mà không bị gián đoạn hay mất dữ liệu đang tải.
+
+
+--------------------------------------------------------------------------------
+2. TÍNH NĂNG 1: TRA CỨU NHANH & TẢI ĐƠN LẺ (TAB 1)
+--------------------------------------------------------------------------------
+Dành cho nhu cầu tra cứu và tải văn bản theo từng chủ đề hoặc từ khóa cụ thể.
+
+- Bước 1: Nhập các tiêu chí tìm kiếm:
+  + Trích yếu nội dung: Từ khóa cần tìm trong nội dung trích yếu.
+  + Số ký hiệu: Ví dụ "123/QĐ-UBND", "456/STC-ĐTTĐ"...
+  + Loại văn bản: Chọn loại văn bản cần lọc (Quyết định, Công văn, Tờ trình,
+    Phiếu trình, Báo cáo, Kế hoạch, Thông báo...).
+  + Cơ quan ban hành: Chọn cơ quan (UBND Thành phố, Sở KH&ĐT, Sở Tài chính...).
+  + Khoảng thời gian: Chọn Từ ngày - Đến ngày để giới hạn phạm vi ban hành.
+  + Tùy chọn "Chỉ tải văn bản chính thức": Tự động bỏ qua các văn bản dự thảo
+    chưa có số hiệu hoặc ngày tháng chính thức.
+
+- Bước 2: Bấm "2. Kiểm tra số lượng kết quả":
+  + Phần mềm tự động kiểm đếm trước số lượng văn bản tìm thấy trên hệ thống
+    để bạn nắm được khối lượng trước khi tải.
+
+- Bước 3: Bấm "3. Bắt đầu tải":
+  + Phần mềm tự động tải tất cả các văn bản tìm được, phân loại file chính và
+    toàn bộ file đính kèm (phiếu trình, phụ lục, tờ trình...).
+  + Thanh tiến trình sẽ hiển thị phần trăm và số lượng văn bản đã hoàn thành.
+
+
+--------------------------------------------------------------------------------
+3. TÍNH NĂNG 2: QUÉT & TẢI TỰ ĐỘNG THEO DỰ ÁN TỪ FILE EXCEL (TAB 2)
+--------------------------------------------------------------------------------
+Dành cho nhu cầu tải và quản lý hồ sơ tài liệu của hàng chục, hàng trăm dự án đầu tư.
+
+- Bước 1: Chuẩn bị file danh sách dự án:
+  + Bấm nút "Tạo file mẫu" để lấy file Excel chuẩn (danh_sach_du_an_mau.xlsx).
+  + Trong file Excel, điền thông tin: Mã dự án, Tên dự án, và Các từ khóa tìm kiếm
+    liên quan (các từ khóa ngăn cách nhau bằng dấu chấm phẩy ";").
+    Ví dụ: KĐT Tây Hồ Tây; Tây Hồ Tây; Starlake
+
+- Bước 2: Nạp danh sách và Bắt đầu chạy:
+  + Bấm "Nạp danh sách dự án" để chọn file Excel của bạn.
+  + Bấm "Bắt đầu chạy hàng loạt": Phần mềm sẽ tự động duyệt từng dự án, tìm kiếm
+    và tải toàn bộ hồ sơ văn bản tương ứng vào thư mục riêng của dự án đó.
+
+- Cơ chế khử trùng lặp thông minh:
+  + Nếu một văn bản đã được tải từ trước (hoặc dùng chung giữa nhiều dự án),
+    phần mềm sẽ tự động đồng bộ trọn bộ hồ sơ sang dự án mới trong tích tắc
+    mà KHÔNG cần tải lại qua mạng, tiết kiệm tối đa thời gian.
+
+- Báo cáo tổng hợp Excel:
+  + Sau khi quét xong, phần mềm tự động xuất file "Tong_hop_van_ban.xlsx"
+    tổng hợp đầy đủ mọi văn bản theo từng dự án kèm liên kết bấm mở trực tiếp file.
+
+
+--------------------------------------------------------------------------------
+4. TÍNH NĂNG 3: QUY TẮC LƯU TRỮ & ĐẶT TÊN FILE THÔNG MINH
+--------------------------------------------------------------------------------
+Phần mềm tự động tổ chức cây thư mục và đặt tên khoa học theo chuẩn hành chính:
+
+- Cấu trúc thư mục:
+  Mỗi văn bản được lưu trong MỘT THƯ MỤC RIÊNG mang tên tóm tắt dài đầy đủ:
+  -> {Ngày}_{Loại văn bản}_{Số ký hiệu}_{Cơ quan}_{Tóm tắt nội dung đầy đủ}
+  Ví dụ:
+  15.05.26_Quyết định_123-QĐ-UBND_UBND TP_Chấp thuận chủ trương đầu tư dự án KĐT Tây Hồ Tây
+
+- Cấu trúc tên file bên trong thư mục:
+  + File chính: Đặt tên ngắn gọn, đầy đủ thông tin:
+    -> {Ngày}_{Loại văn bản}_{Số ký hiệu}_{Cơ quan}_{Tóm tắt ngắn}.pdf
+    Ví dụ: 15.05.26_Quyết định_123-QĐ-UBND_UBND TP_Chủ trương đầu tư.pdf
+
+  + File phụ & Phụ lục (Phiếu trình, Phụ lục, Tờ trình...):
+    Tên file cực kỳ gọn gàng, có tóm tắt riêng biệt của từng file (không trùng file chính):
+    -> {Ngày}_{Loại văn bản phụ}_{Tóm tắt riêng của file phụ}.ext
+    Ví dụ:
+    * Phiếu trình: 15.05.26_Phiếu trình_Thẩm định hồ sơ nhà đầu tư.pdf
+    * Tờ trình:    15.05.26_Tờ trình_Xin chấp thuận chủ trương.pdf
+    * Phụ lục:     15.05.26_Phụ lục 1_Danh mục các hạng mục.pdf
+    * Bảng tính:   15.05.26_Phụ lục 2_Bảng tính tổng mức đầu tư.xlsx
+
+
+--------------------------------------------------------------------------------
+5. TÍNH NĂNG 4: LỊCH SỬ & QUẢN LÝ VĂN BẢN ĐÃ TẢI (TAB 3)
+--------------------------------------------------------------------------------
+- Tra cứu nhanh toàn bộ kho văn bản đã tải về máy tính.
+- Ô tìm kiếm hỗ trợ lọc tức thì theo: Số ký hiệu, Trích yếu, Cơ quan, hoặc Tên dự án.
+- Thao tác nhanh:
+  + Bấm đúp chuột vào bất kỳ dòng văn bản nào để MỞ NGAY file PDF chính.
+  + Bấm nút "Mở thư mục chứa" để mở ngay thư mục chứa trọn bộ file chính và các phụ lục.
+  + Bấm "Mở báo cáo Excel" để xem bảng tổng hợp toàn bộ kho văn bản.
+
+
+--------------------------------------------------------------------------------
+6. TÍNH NĂNG 5: CÀI ĐẶT ĐỊNH DẠNG & TRÍ TUỆ NHÂN TẠO AI (TAB 4)
+--------------------------------------------------------------------------------
+- Tùy biến mẫu đặt tên:
+  Hỗ trợ 5 mẫu định dạng tên file tùy theo nhu cầu:
+  + [Mặc định] Ngày + Loại + Số hiệu + Cơ quan + Tóm tắt
+  + [Gọn gàng] Ngày + Loại + Số hiệu + Tóm tắt
+  + [Trích yếu gốc] Giữ nguyên văn trích yếu trên hệ thống
+  + [Số hiệu + Tóm tắt]
+  + [Nguyên bản] Giữ nguyên tên file gốc trên QLVB
+
+- Cấu hình AI Gemini (Tùy chọn):
+  + Điền Google Gemini API Key để kích hoạt AI tóm tắt cốt lõi và đọc văn bản scan.
+  + Bấm "Kiểm tra kết nối AI" để xem trạng thái kết nối trực quan (Đã kết nối / Lỗi).
+  + Nếu không sử dụng AI, phần mềm vẫn hoạt động 100% bình thường bằng bộ quy tắc
+    rút gọn văn bản tiếng Việt thông minh có sẵn hoàn toàn miễn phí.
+  + Cơ chế bảo mật: Tự động phát hiện và bỏ qua AI đối với các văn bản có dấu Mật,
+    Tối mật hoặc Nội bộ để đảm bảo tuyệt đối an toàn dữ liệu.
+
+
+--------------------------------------------------------------------------------
+7. TÍNH NĂNG 6: THEO DÕI TIẾN TRÌNH & NHẬT KÝ CHI TIẾT (LOG VIEWER)
+--------------------------------------------------------------------------------
+- Khối trạng thái hiển thị từng bước đang thực hiện và số lượng file đã tải thành công.
+- Bấm nút "Xem nhật ký chi tiết" (hoặc click vào khung trạng thái):
+  + Cửa sổ Nhật ký chi tiết toàn màn hình sẽ mở ra.
+  + Cho phép tìm kiếm nội dung nhật ký, sao chép hoặc xuất ra file text để lưu trữ.
+================================================================================

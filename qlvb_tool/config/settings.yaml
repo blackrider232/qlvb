@@ -1,0 +1,12 @@
+browser:
+  channel: chrome
+  headless: false
+output:
+  base_dir: ""
+ai:
+  enabled: true
+  mode: full
+  model: gemini-3.8-flash
+  api_key: ""
+download:
+  require_doc_date: true

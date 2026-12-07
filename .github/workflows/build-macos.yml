@@ -1,0 +1,79 @@
+name: Build macOS Desktop & Web Agent
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Tag Release GitHub đích để tự động tải lên file .dmg (tùy chọn, ví dụ: v2.3.0)"
+        required: false
+        default: ""
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-macos:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            os: macos-14
+            continue_on_error: false
+          - arch: x86_64
+            os: macos-15-intel
+            continue_on_error: true
+
+    runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.continue_on_error }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r QLVB_Desktop/requirements.txt pyinstaller psutil
+
+      - name: Run unit tests (Desktop & Web Agent)
+        run: |
+          (cd QLVB_Desktop && python -m unittest discover -s tests -v)
+          (cd qlvb_tool && PYTHONPATH="..:." python -m unittest discover -s tests -v)
+
+      - name: Build QLVB Desktop (.app & .dmg)
+        run: python QLVB_Desktop/build_macos.py
+
+      - name: Build QLVB Web Agent (.app & .dmg)
+        run: python qlvb_tool/build_agent_macos.py
+
+      - name: Upload macOS artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: qlvb-macos-${{ matrix.arch }}
+          path: |
+            QLVB_Desktop/release/QLVB_HaNoi_macOS_*.*
+            QLVB_Web_Agent_macOS_*.*
+
+      - name: Upload .dmg to GitHub Release (on tag or release_tag input)
+        if: github.ref_type == 'tag' || inputs.release_tag != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ inputs.release_tag }}"
+          if [ -z "$TAG" ] && [ "${{ github.ref_type }}" = "tag" ]; then
+            TAG="${{ github.ref_name }}"
+          fi
+          echo "Uploading macOS builds to release: $TAG"
+          FILES=$(ls QLVB_Desktop/release/QLVB_HaNoi_macOS_*.* QLVB_Web_Agent_macOS_*.* 2>/dev/null || true)
+          if [ -n "$FILES" ]; then
+            gh release upload "$TAG" $FILES --clobber
+          fi
