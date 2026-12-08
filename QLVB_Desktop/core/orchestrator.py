@@ -18,6 +18,9 @@ from .report import generate_excel_report
 from .crosscheck import FolderInventory, make_document_selection_key
 
 
+SAFE_MAX_PATH = 245
+
+
 def to_win_long_path(path: str) -> str:
     """Hỗ trợ đường dẫn dài trên Windows để tránh WinError 3 khi path dài."""
     if not path:
@@ -28,6 +31,75 @@ def to_win_long_path(path: str) -> str:
             return "\\\\?\\UNC\\" + abs_p[2:]
         return "\\\\?\\" + abs_p
     return abs_p
+
+
+def compute_safe_path_budgets(target_dir: str, max_path: int = SAFE_MAX_PATH) -> Dict[str, Any]:
+    """Tính ngân sách độ dài thư mục con và tên file sao cho tổng đường dẫn luôn <= max_path."""
+    target_dir_len = len(os.path.abspath(target_dir))
+    avail_240 = 240 - target_dir_len - 2
+    if avail_240 >= 105:
+        max_file_len = min(70, max(45, avail_240 // 3))
+        max_folder_len = min(135, max(60, avail_240 - max_file_len))
+        return {
+            "use_doc_subfolder": True,
+            "max_folder_len": max_folder_len,
+            "max_file_len": max_file_len,
+            "target_max_path": 240,
+        }
+
+    avail_total = max_path - target_dir_len - 2
+    if avail_total >= 48:
+        max_folder_len = min(135, max(24, int(avail_total * 0.56)))
+        max_file_len = min(70, max(20, avail_total - max_folder_len))
+        return {
+            "use_doc_subfolder": True,
+            "max_folder_len": max_folder_len,
+            "max_file_len": max_file_len,
+            "target_max_path": max_path,
+        }
+
+    avail_flat = max(12, min(70, max_path - target_dir_len - 1))
+    return {
+        "use_doc_subfolder": False,
+        "max_folder_len": 0,
+        "max_file_len": avail_flat,
+        "target_max_path": max_path,
+    }
+
+
+def compute_file_len_budget(doc_dir: str, max_file_cap: int = 70, target_max_path: int = SAFE_MAX_PATH) -> int:
+    """Tính ngân sách độ dài tối đa cho tên file trong doc_dir theo target_max_path."""
+    remaining = target_max_path - len(os.path.abspath(doc_dir)) - 1
+    return max(12, min(max_file_cap, remaining))
+
+
+def clamp_filename_to_max_path(
+    doc_dir: str,
+    file_name: str,
+    max_path: int = SAFE_MAX_PATH,
+    ensure_unique: bool = False,
+) -> str:
+    """Cắt gọn tên file nhưng giữ nguyên phần mở rộng để đường dẫn tuyệt đối không vượt max_path."""
+    stem, ext = os.path.splitext(file_name)
+    max_name_len = max(len(ext) + 4, max_path - len(os.path.abspath(doc_dir)) - 1)
+
+    def _fit(base_stem: str, suffix_tag: str = "") -> str:
+        allowed_stem = max(1, max_name_len - len(suffix_tag) - len(ext))
+        if len(base_stem) <= allowed_stem:
+            trimmed = base_stem
+        else:
+            trimmed = base_stem[:allowed_stem].rstrip(" ._-")
+            if not trimmed:
+                trimmed = base_stem[:allowed_stem]
+        return f"{trimmed}{suffix_tag}{ext}"
+
+    candidate = _fit(stem)
+    if ensure_unique:
+        idx = 2
+        while os.path.exists(to_win_long_path(os.path.join(doc_dir, candidate))):
+            candidate = _fit(stem, f"_{idx}")
+            idx += 1
+    return candidate
 
 
 def calculate_sha256(file_path: str) -> str:
@@ -407,40 +479,42 @@ class QLVBOrchestrator:
 
             self.log(f"        -> Tóm tắt ({method}): '{core_summary}'")
 
-            # Ngân sách độ dài an toàn cho Windows Explorer (tổng đường dẫn tuyệt đối <= 240 ký tự)
-            # Ưu tiên: Tên folder có thể tóm tắt dài, nhưng tên file bên trong để ngắn gọn
-            target_dir_len = len(os.path.abspath(target_dir))
-            avail_total = max(80, 240 - target_dir_len - 2)
+            # Ngân sách độ dài an toàn cho Windows Explorer (tổng đường dẫn tuyệt đối <= 240/245 ký tự)
+            budget = compute_safe_path_budgets(target_dir)
+            target_max_path = budget["target_max_path"]
+            use_doc_subfolder = budget["use_doc_subfolder"]
 
-            # Tên file bên trong folder giữ ngắn gọn (khoảng 60-70 ký tự)
-            max_file_len = min(70, max(45, avail_total // 3))
+            if use_doc_subfolder:
+                # Tóm tắt dài cho folder (ưu tiên tóm tắt chi tiết, đầy đủ ngữ cảnh)
+                folder_summary = core_summary
+                if trich_yeu and len(folder_summary) < 40:
+                    cleaned_ty = self.summarizer.rule_based_summary(trich_yeu, max_words=20)
+                    if len(cleaned_ty) > len(folder_summary):
+                        folder_summary = cleaned_ty
 
-            # Tên folder được phép tóm tắt dài (cho phép lên tới 130-135 ký tự)
-            max_folder_len = min(135, max(60, avail_total - max_file_len))
+                # Tạo thư mục riêng cho từng văn bản: ngày_loại_số_cơquan_tómtắt (tóm tắt dài)
+                doc_folder_name = self.formatter.build_doc_folder_name(
+                    date_str=ngay,
+                    loai_vb=norm_loai,
+                    co_quan=norm_cq,
+                    tom_tat=folder_summary,
+                    so_ky_hieu=so_kh,
+                    max_len=budget["max_folder_len"],
+                    format_pattern=self.naming_format,
+                    trich_yeu=trich_yeu
+                )
+                doc_dir = os.path.join(target_dir, doc_folder_name)
+                os.makedirs(to_win_long_path(doc_dir), exist_ok=True)
+            else:
+                doc_dir = target_dir
+                self.log(
+                    f"        [Đường dẫn dài] Thư mục đích dài {len(os.path.abspath(target_dir))} ký tự -> "
+                    f"Lưu trực tiếp để đảm bảo <= {target_max_path} ký tự cho Windows."
+                )
 
-            # Tóm tắt dài cho folder (ưu tiên tóm tắt chi tiết, đầy đủ ngữ cảnh)
-            folder_summary = core_summary
-            if trich_yeu and len(folder_summary) < 40:
-                cleaned_ty = self.summarizer.rule_based_summary(trich_yeu, max_words=20)
-                if len(cleaned_ty) > len(folder_summary):
-                    folder_summary = cleaned_ty
-
-            # Tạo thư mục riêng cho từng văn bản: ngày_loại_số_cơquan_tómtắt (tóm tắt dài)
-            doc_folder_name = self.formatter.build_doc_folder_name(
-                date_str=ngay,
-                loai_vb=norm_loai,
-                co_quan=norm_cq,
-                tom_tat=folder_summary,
-                so_ky_hieu=so_kh,
-                max_len=max_folder_len,
-                format_pattern=self.naming_format,
-                trich_yeu=trich_yeu
-            )
-            doc_dir = os.path.join(target_dir, doc_folder_name)
-            os.makedirs(to_win_long_path(doc_dir), exist_ok=True)
-
-            # Ngân sách còn lại cho tên file để đảm bảo tuyệt đối doc_dir + file_name <= 240 ký tự
-            avail_for_file = min(max_file_len, max(45, 240 - len(os.path.abspath(doc_dir)) - 1))
+            # Ngân sách còn lại cho tên file để đảm bảo tuyệt đối doc_dir + file_name <= target_max_path ký tự
+            file_cap = budget["max_file_len"] if target_max_path == 240 else 70
+            avail_for_file = compute_file_len_budget(doc_dir, max_file_cap=file_cap, target_max_path=target_max_path)
 
             # Tóm tắt ngắn gọn dành riêng cho file bên trong folder (~20-25 ký tự)
             file_summary = self.formatter.shorten_summary(core_summary, max_words=6, max_chars=28)
@@ -460,6 +534,12 @@ class QLVBOrchestrator:
                 trich_yeu=trich_yeu,
                 original_filename=os.path.basename(main_temp),
                 file_path=main_temp
+            )
+            final_main_name = clamp_filename_to_max_path(
+                doc_dir,
+                final_main_name,
+                max_path=target_max_path,
+                ensure_unique=not use_doc_subfolder,
             )
             final_main_path = os.path.join(doc_dir, final_main_name)
             shutil.move(to_win_long_path(main_temp), to_win_long_path(final_main_path))
@@ -494,6 +574,12 @@ class QLVBOrchestrator:
                     trich_yeu=trich_yeu,
                     original_filename=app_orig_name,
                     file_path=app_temp
+                )
+                final_app_name = clamp_filename_to_max_path(
+                    doc_dir,
+                    final_app_name,
+                    max_path=target_max_path,
+                    ensure_unique=True,
                 )
                 final_app_path = os.path.join(doc_dir, final_app_name)
                 shutil.move(to_win_long_path(app_temp), to_win_long_path(final_app_path))
@@ -565,7 +651,13 @@ class QLVBOrchestrator:
                     src_f = os.path.join(temp_extract_dir, f)
                     if os.path.isfile(src_f) and not f.endswith(".tmp") and not f.endswith(".crdownload"):
                         safe_f = self.formatter.sanitize_string(f)
-                        dest_f = os.path.join(fallback_target, f"SAVED_{safe_so}_{safe_f}")
+                        fallback_name = clamp_filename_to_max_path(
+                            fallback_target,
+                            f"SAVED_{safe_so}_{safe_f}",
+                            max_path=SAFE_MAX_PATH,
+                            ensure_unique=True,
+                        )
+                        dest_f = os.path.join(fallback_target, fallback_name)
                         shutil.copy2(to_win_long_path(src_f), to_win_long_path(dest_f))
                         self.log(f"        [FALLBACK] Đã cứu file gốc về: {os.path.basename(dest_f)}")
                         saved_any = True
@@ -573,7 +665,7 @@ class QLVBOrchestrator:
                 pass
 
             # Tuyệt đối không để lại thư mục trống trên ổ đĩa nếu việc lưu file thất bại
-            if doc_dir and os.path.exists(to_win_long_path(doc_dir)):
+            if doc_dir and os.path.abspath(doc_dir) != os.path.abspath(target_dir) and os.path.exists(to_win_long_path(doc_dir)):
                 try:
                     if not os.listdir(to_win_long_path(doc_dir)):
                         os.rmdir(to_win_long_path(doc_dir))
